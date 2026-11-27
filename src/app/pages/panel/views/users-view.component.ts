@@ -14,8 +14,9 @@ import { UserDrawerComponent } from '../drawers/user-drawer.component';
   template: `
     <div class="bar">
       <p>Administra roles en Keycloak y restablece contraseñas del equipo.</p>
-      <form class="filtros" (submit)="createRole($event, roleInput)">
+      <form class="filtros" (submit)="createRole($event, roleInput, roleDescInput)">
         <input class="campo" #roleInput placeholder="Nuevo rol Keycloak (ej. MANAGER)" maxlength="40" aria-label="Nombre del rol">
+        <input class="campo" #roleDescInput placeholder="Descripción (opcional)" maxlength="120" aria-label="Descripción del rol">
         <button class="btn-sm" type="submit"><i class="fa-solid fa-plus"></i> Crear rol</button>
       </form>
     </div>
@@ -23,7 +24,7 @@ import { UserDrawerComponent } from '../drawers/user-drawer.component';
     @if (professionals.realmRoles().length) {
       <div class="chips" style="margin-bottom:14px;">
         @for (role of professionals.realmRoles(); track role.name) {
-          <span class="chip">{{ role.name }}</span>
+          <span class="chip" [attr.title]="role.description || role.name">{{ role.name }}</span>
         }
       </div>
     }
@@ -84,13 +85,15 @@ export class UsersViewComponent {
     this.drawerOpen.set(true);
   }
 
-  protected async createRole(event: Event, input: HTMLInputElement): Promise<void> {
+  protected async createRole(event: Event, input: HTMLInputElement, descInput: HTMLInputElement): Promise<void> {
     event.preventDefault();
     const name = input.value.trim().toUpperCase();
+    const description = descInput.value.trim();
     if (!name) return;
     try {
-      await this.professionals.createRealmRole(name);
+      await this.professionals.createRealmRole(name, description);
       input.value = '';
+      descInput.value = '';
       this.notifications.show('Rol creado', `El rol ${name} fue creado en Keycloak.`);
     } catch (error) {
       this.notifications.show('Error al crear rol', getApiErrorMessage(error));

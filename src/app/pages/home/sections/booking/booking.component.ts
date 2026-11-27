@@ -6,6 +6,7 @@ import { Router } from '@angular/router';
 import { getApiErrorMessage } from '../../../../core/api-error';
 import { AppointmentsService } from '../../../../core/appointments.service';
 import { AuthService } from '../../../../core/auth.service';
+import { ClientsService } from '../../../../core/clients.service';
 import {
   dayName, formatTimeAMPM, fromISO, longDate, monthName, nextOpenDays, shortDate, time12HourCompact,
 } from '../../../../core/dates';
@@ -38,6 +39,7 @@ export class BookingComponent {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly appointments = inject(AppointmentsService);
   private readonly schedules = inject(SchedulesService);
+  private readonly clientsService = inject(ClientsService);
   protected readonly auth = inject(AuthService);
   protected readonly servicesService = inject(ServicesService);
   private readonly router = inject(Router);
@@ -60,6 +62,17 @@ export class BookingComponent {
 
   protected readonly myAppointments = signal<Appointment[]>([]);
   protected readonly showMyAppointments = signal(false);
+  protected readonly showEditProfile = signal(false);
+  protected readonly profileMessage = signal('');
+
+  protected readonly profileForm = this.fb.group({
+    firstName: ['', [Validators.required, notBlankValidator, Validators.pattern(NAME_PATTERN)]],
+    lastName: ['', [Validators.required, notBlankValidator, Validators.pattern(NAME_PATTERN)]],
+    address: ['', [Validators.required, notBlankValidator]],
+    phoneNumber: ['', [Validators.required, Validators.pattern(PHONE_PATTERN), mobilePhoneValidator]],
+    documentType: [''],
+    documentNumber: [''],
+  });
 
   protected readonly registerForm = this.fb.group({
     firstName: ['', [Validators.required, notBlankValidator, Validators.pattern(NAME_PATTERN)]],
@@ -193,6 +206,49 @@ export class BookingComponent {
     this.auth.logout('');
     this.myAppointments.set([]);
     this.showMyAppointments.set(false);
+    this.showEditProfile.set(false);
+  }
+
+  protected toggleEditProfile(): void {
+    const next = !this.showEditProfile();
+    this.showEditProfile.set(next);
+    this.profileMessage.set('');
+    if (!next) return;
+    const profile = this.auth.clientProfile();
+    if (profile) {
+      this.profileForm.reset({
+        firstName: profile.firstName ?? '',
+        lastName: profile.lastName ?? '',
+        address: profile.address ?? '',
+        phoneNumber: profile.phoneNumber ?? '',
+        documentType: profile.documentType ?? '',
+        documentNumber: profile.documentNumber ?? '',
+      });
+    }
+  }
+
+  protected async saveClientProfile(): Promise<void> {
+    if (this.profileForm.invalid) {
+      this.profileForm.markAllAsTouched();
+      return;
+    }
+    const v = this.profileForm.getRawValue();
+    this.profileMessage.set('');
+    try {
+      const updated = await this.clientsService.updateMe({
+        firstName: v.firstName.trim(),
+        lastName: v.lastName.trim(),
+        address: v.address.trim(),
+        phoneNumber: v.phoneNumber,
+        ...(v.documentType.trim() ? { documentType: v.documentType.trim() } : {}),
+        ...(v.documentNumber.trim() ? { documentNumber: v.documentNumber.trim() } : {}),
+      });
+      this.auth.clientProfile.set(updated);
+      this.profileMessage.set('Tus datos se actualizaron.');
+      this.showEditProfile.set(false);
+    } catch (error) {
+      this.profileMessage.set(getApiErrorMessage(error, 'No se pudo actualizar tu perfil.'));
+    }
   }
 
   protected async refreshMyAppointments(): Promise<void> {

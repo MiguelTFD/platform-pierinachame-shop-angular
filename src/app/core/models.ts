@@ -305,7 +305,39 @@ export function isPaymentStatus(value: string): value is PaymentStatus {
   return (PAYMENT_STATUSES as readonly string[]).includes(value);
 }
 
-/* ---------- Retail Catalog Products ---------- */
+/* ---------- Retail Catalog Products, Brands & Categories ---------- */
+export interface CatalogBrand {
+  id: number;
+  name: string;
+  description?: string;
+  isActive?: boolean;
+  active?: boolean;
+}
+
+export interface SaveCatalogBrandRequest {
+  name: string;
+  description?: string;
+}
+
+export interface CatalogCategory {
+  id: number;
+  name: string;
+  description?: string;
+  isActive?: boolean;
+  active?: boolean;
+}
+
+export interface SaveCatalogCategoryRequest {
+  name: string;
+  description?: string;
+}
+
+export interface SkuPayload {
+  skuCode: string;
+  presentationName: string;
+  currentPrice: number;
+}
+
 export interface CatalogProduct {
   id: number;
   name: string;
@@ -322,10 +354,5 @@ export interface CreateCatalogProductRequest {
   name: string;
   baseDescription: string;
   categoryIds: number[];
-  skus: {
-    skuCode: string;
-    price: number;
-    stockQuantity: number;
-    attributes?: Record<string, string>;
-  }[];
+  skus: SkuPayload[];
 }

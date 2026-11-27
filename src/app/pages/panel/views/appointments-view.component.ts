@@ -36,6 +36,24 @@ import { AvatarComponent } from '../../../shared/avatar/avatar.component';
       <button class="btn-sm btn-ghost" type="button" (click)="clearFilters()">Limpiar filtros</button>
     </div>
 
+    <form class="bar" (submit)="lookupByCode($event, codeInput)">
+      <div class="filtros">
+        <input class="campo" #codeInput placeholder="Buscar por código de reserva (UUID)" aria-label="Código de reserva">
+        <button class="btn-sm btn-ghost" type="submit">Consultar código</button>
+      </div>
+      @if (codeResult(); as found) {
+        <div class="filtros">
+          <span class="mini"><b>{{ found.bookingCode }}</b> · {{ found.clientFullName }} · {{ found.serviceName }} ({{ statusLabel(found.status) }})</span>
+          @if (found.status === 'PENDING' || found.status === 'CONFIRMED') {
+            <button class="btn-sm btn-ghost" type="button" (click)="cancelByCode(found)">Cancelar por código</button>
+          }
+          <button class="icon-btn" type="button" aria-label="Cerrar resultado" (click)="codeResult.set(null)">
+            <i class="fa-solid fa-xmark"></i>
+          </button>
+        </div>
+      }
+    </form>
+
     <p class="mini">{{ filteredAppointments().length }} citas</p>
     @if (filteredAppointments().length) {
       <div class="table-wrap">
@@ -104,6 +122,7 @@ export class AppointmentsViewComponent {
   protected readonly dateFilter = signal('');
   protected readonly paymentFilter = signal<PaymentStatus | ''>('');
   protected readonly specialistFilter = signal('');
+  protected readonly codeResult = signal<Appointment | null>(null);
 
   protected readonly filteredAppointments = computed(() => {
     const query = this.searchQuery().trim().toLowerCase();
@@ -174,6 +193,29 @@ export class AppointmentsViewComponent {
       await this.appointments.cancelAsStaff(appointment.id);
     } catch (error) {
       this.notifications.show('Error', getApiErrorMessage(error));
+    }
+  }
+
+  protected async lookupByCode(event: Event, input: HTMLInputElement): Promise<void> {
+    event.preventDefault();
+    const code = input.value.trim();
+    if (!code) return;
+    try {
+      this.codeResult.set(await this.appointments.getByBookingCode(code));
+    } catch (error) {
+      this.codeResult.set(null);
+      this.notifications.show('Código no encontrado', getApiErrorMessage(error));
+    }
+  }
+
+  protected async cancelByCode(appointment: Appointment): Promise<void> {
+    if (!window.confirm(`¿Cancelar la reserva ${appointment.bookingCode}?`)) return;
+    try {
+      const updated = await this.appointments.cancelByBookingCode(appointment.bookingCode);
+      this.codeResult.set(updated);
+      await this.reload();
+    } catch (error) {
+      this.notifications.show('Error al cancelar', getApiErrorMessage(error));
     }
   }
 

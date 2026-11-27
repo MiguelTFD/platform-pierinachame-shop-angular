@@ -41,9 +41,25 @@
                   <button type="button" class="btn small" (click)="showMyAppointments.set(!showMyAppointments())">
                     {{ showMyAppointments() ? 'Ocultar mis citas' : 'Ver mis citas (' + myAppointments().length + ')' }}
                   </button>
+                  <button type="button" class="btn ghost small" (click)="toggleEditProfile()">
+                    {{ showEditProfile() ? 'Cerrar perfil' : 'Editar mis datos' }}
+                  </button>
                   <button type="button" class="btn ghost small" (click)="logoutClient()">Cambiar cuenta</button>
                 </div>
+                @if (profileMessage()) { <small style="display:block; margin-top:6px;">{{ profileMessage() }}</small> }
               </div>
+
+              @if (showEditProfile()) {
+                <div [formGroup]="profileForm" style="padding:12px; border:1px solid #eadad2; border-radius:10px; margin-bottom:12px;">
+                  <div class="field"><label for="cp-first">Nombre</label><input id="cp-first" formControlName="firstName"></div>
+                  <div class="field"><label for="cp-last">Apellido</label><input id="cp-last" formControlName="lastName"></div>
+                  <div class="field"><label for="cp-addr">Dirección</label><input id="cp-addr" formControlName="address"></div>
+                  <div class="field"><label for="cp-phone">Celular</label><input id="cp-phone" formControlName="phoneNumber" maxlength="9"></div>
+                  <div class="field"><label for="cp-docT">Tipo doc.</label><input id="cp-docT" formControlName="documentType" maxlength="10"></div>
+                  <div class="field"><label for="cp-docN">Nro. doc.</label><input id="cp-docN" formControlName="documentNumber" maxlength="20"></div>
+                  <button type="button" class="btn small primary" (click)="saveClientProfile()">Guardar mis datos</button>
+                </div>
+              }
 
               @if (showMyAppointments()) {
                 <div class="field">

@@ -8,19 +8,28 @@ import { buildPeruWhatsappUrl, formatCurrency } from '../../../core/format';
 import { ClientProfile, isEntityActive } from '../../../core/models';
 import { NotificationsService } from '../../../core/notifications.service';
 import { readEventValue } from '../../../core/validators';
+import { ClientDrawerComponent } from '../drawers/client-drawer.component';
 
 /**
  * Clients view:
- * - Admin (`onlyMine = false`): paginated registered clients from GET /api/v1/clients with active toggle.
+ * - Admin (`onlyMine = false`): list, register, inspect detail, and activate/deactivate clients.
  * - Specialist (`onlyMine = true`): clients derived from her paid appointments.
  */
 @Component({
   standalone: true,
   selector: 'app-clients-view',
+  imports: [ClientDrawerComponent],
   template: `
     <div class="bar">
       <input class="campo" type="search" placeholder="Buscar por nombre, correo o celular" (input)="searchQuery.set(readValue($event))">
-      <p>{{ onlyMine() ? filteredSpecialistClients().length : filteredAdminClients().length }} clientas</p>
+      <div class="filtros">
+        <p>{{ onlyMine() ? filteredSpecialistClients().length : filteredAdminClients().length }} clientas</p>
+        @if (!onlyMine()) {
+          <button class="btn-sm" type="button" (click)="openDrawer(null)">
+            <i class="fa-solid fa-plus"></i> Nueva clienta
+          </button>
+        }
+      </div>
     </div>
 
     @if (onlyMine()) {
@@ -66,6 +75,9 @@ import { readEventValue } from '../../../core/validators';
                   </span>
                 </td>
                 <td class="acc">
+                  <button class="icon-btn" type="button" [attr.aria-label]="'Ver detalle de ' + client.firstName" (click)="openDrawer(client.id)">
+                    <i class="fa-regular fa-eye"></i>
+                  </button>
                   @if (client.phoneNumber) {
                     <a class="icon-btn" [href]="whatsappUrl(client.phoneNumber)" target="_blank" rel="noopener" [attr.aria-label]="'WhatsApp a ' + client.firstName">
                       <i class="fa-brands fa-whatsapp"></i>
@@ -82,6 +94,8 @@ import { readEventValue } from '../../../core/validators';
           </tbody>
         </table>
       </div>
+
+      <app-client-drawer [open]="drawerOpen()" [clientId]="selectedClientId()" (close)="drawerOpen.set(false)" />
     }
   `
 })
@@ -97,7 +111,10 @@ export class ClientsViewComponent {
   protected readonly whatsappUrl = buildPeruWhatsappUrl;
   protected readonly readValue = readEventValue;
   protected readonly isActive = isEntityActive;
+
   protected readonly searchQuery = signal('');
+  protected readonly drawerOpen = signal(false);
+  protected readonly selectedClientId = signal<number | null>(null);
 
   private readonly specialistClients = computed<ClientSummary[]>(() =>
     summarizeClients(this.appointments.items(), todayISO()));
@@ -128,6 +145,11 @@ export class ClientsViewComponent {
         void this.clientsService.loadAll().catch(() => undefined);
       }
     });
+  }
+
+  protected openDrawer(clientId: number | null): void {
+    this.selectedClientId.set(clientId);
+    this.drawerOpen.set(true);
   }
 
   protected async toggleClientActive(client: ClientProfile): Promise<void> {
