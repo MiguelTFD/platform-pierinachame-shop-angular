@@ -1,37 +1,37 @@
-<header [class.scrolled]="conScroll()">
+<header [class.scrolled]="isScrolled()">
   <div class="container nav">
-    <a routerLink="/" fragment="inicio" class="logo" (click)="abrirMenu(false)">Pierina <span>Chame</span></a>
+    <a routerLink="/" fragment="inicio" class="logo" (click)="setMenuOpen(false)">Pierina <span>Chame</span></a>
 
-    <ul [class.open]="menuAbierto()">
+    <ul [class.open]="menuOpen()">
       <li>
-        <a routerLink="/" fragment="servicios" [class.on]="spy.seccionActiva() === 'servicios'"
-           (click)="abrirMenu(false)">Servicios</a>
+        <a routerLink="/" fragment="servicios" [class.on]="spy.activeSection() === 'servicios'"
+           (click)="setMenuOpen(false)">Servicios</a>
       </li>
       <li>
-        <a routerLink="/" fragment="transformaciones" [class.on]="spy.seccionActiva() === 'transformaciones'"
-           (click)="abrirMenu(false)">Transformaciones</a>
+        <a routerLink="/" fragment="transformaciones" [class.on]="spy.activeSection() === 'transformaciones'"
+           (click)="setMenuOpen(false)">Transformaciones</a>
       </li>
       <li>
-        <a routerLink="/contacto" routerLinkActive="on" (click)="abrirMenu(false)">Contacto</a>
+        <a routerLink="/contacto" routerLinkActive="on" (click)="setMenuOpen(false)">Contacto</a>
       </li>
       <li class="menu-cta">
-        <a routerLink="/" [fragment]="ctaFragment" class="btn primary" (click)="abrirMenu(false)">{{ ctaTexto }}</a>
+        <a routerLink="/" [fragment]="ctaFragment" class="btn primary" (click)="setMenuOpen(false)">{{ ctaLabel }}</a>
       </li>
-      @if (mostrarLogin) {
-        <li class="menu-login"><a routerLink="/login" (click)="abrirMenu(false)">Iniciar sesión</a></li>
+      @if (showLogin) {
+        <li class="menu-login"><a routerLink="/login" (click)="setMenuOpen(false)">Iniciar sesión</a></li>
       }
     </ul>
 
     <div class="nav-actions">
-      @if (mostrarLogin) {
+      @if (showLogin) {
         <a routerLink="/login" class="btn ghost small">Iniciar sesión</a>
       }
-      <a routerLink="/" [fragment]="ctaFragment" class="btn small" [class.primary]="ctaPrimario">{{ ctaTexto }}</a>
+      <a routerLink="/" [fragment]="ctaFragment" class="btn small" [class.primary]="ctaPrimary">{{ ctaLabel }}</a>
     </div>
 
     <button class="burger" type="button" aria-label="Menú"
-            [class.open]="menuAbierto()" [attr.aria-expanded]="menuAbierto()"
-            (click)="abrirMenu(!menuAbierto())">
+            [class.open]="menuOpen()" [attr.aria-expanded]="menuOpen()"
+            (click)="setMenuOpen(!menuOpen())">
       <i></i><i></i>
     </button>
   </div>

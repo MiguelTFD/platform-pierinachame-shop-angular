@@ -9,24 +9,24 @@ export class RevealDirective {
   protected readonly visible = signal(false);
 
   constructor() {
-    const el = inject(ElementRef<HTMLElement>).nativeElement;
+    const element = inject(ElementRef<HTMLElement>).nativeElement;
     const destroyRef = inject(DestroyRef);
-    let observador: IntersectionObserver | undefined;
+    let observer: IntersectionObserver | undefined;
 
     afterNextRender(() => {
       if (!('IntersectionObserver' in window)) {
         this.visible.set(true);
         return;
       }
-      observador = new IntersectionObserver((entradas) => {
-        if (entradas.some((e) => e.isIntersecting)) {
+      observer = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
           this.visible.set(true);
-          observador?.disconnect();
+          observer?.disconnect();
         }
       }, { threshold: 0.08, rootMargin: '0px 0px -30px 0px' });
-      observador.observe(el);
+      observer.observe(element);
     });
 
-    destroyRef.onDestroy(() => observador?.disconnect());
+    destroyRef.onDestroy(() => observer?.disconnect());
   }
 }

@@ -4,7 +4,7 @@ import { provideRouter } from '@angular/router';
 import { SiteHeaderComponent } from './site-header.component';
 
 describe('SiteHeaderComponent', () => {
-  it('quita la clase menu-open del body si el componente se destruye con el menú abierto', () => {
+  it('removes menu-open from body if destroyed while menu is open', () => {
     TestBed.configureTestingModule({
       imports: [SiteHeaderComponent],
       providers: [provideRouter([])],
@@ -13,7 +13,7 @@ describe('SiteHeaderComponent', () => {
     const doc = TestBed.inject(DOCUMENT);
     fixture.detectChanges();
 
-    const toggle = fixture.nativeElement.querySelector('.menu-toggle') as HTMLButtonElement | null;
+    const toggle = fixture.nativeElement.querySelector('.burger') as HTMLButtonElement | null;
     if (toggle) {
       toggle.click();
       fixture.detectChanges();

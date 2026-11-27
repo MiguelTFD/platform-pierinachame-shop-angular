@@ -1,146 +1,149 @@
-
-export interface CategoriaServicio {
-  nombre: string;
-  imagen: string;
-  servicios: string[];
+export interface ServiceCategory {
+  name: string;
+  image: string;
+  services: string[];
 }
 
-export interface Transformacion {
-  titulo: string;
-  descripcion: string;
-  antes: string;
-  despues: string;
+export interface Transformation {
+  title: string;
+  description: string;
+  before: string;
+  after: string;
 }
 
-export interface Testimonio {
-  texto: string;
-  autora: string;
-  iniciales: string;
-  categorias: string[];
+export interface Testimonial {
+  text: string;
+  author: string;
+  initials: string;
+  categories: string[];
 }
 
-export interface Pregunta {
-  pregunta: string;
-  respuesta: string;
+export interface FaqQuestion {
+  question: string;
+  answer: string;
 }
 
-export interface GrupoPreguntas {
-  titulo: string;
-  preguntas: Pregunta[];
+export interface FaqGroup {
+  title: string;
+  questions: FaqQuestion[];
 }
 
-export interface Estadistica {
-  valor: number;
-  decimales?: number;
-  texto: string;
+export interface StatItem {
+  value: number;
+  decimals?: number;
+  label: string;
 }
 
-/* ---------- equipo ---------- */
-export interface Profesional {
+/* ---------- Team ---------- */
+export interface Professional {
   id: string;
-  nombre: string;
-  especialidad: string;   // ej. "Manicurista"
-  categorias: string[];   // categorías que atiende
-  foto: string;           // imagen en base64 (la sube Pierina) o '' = sin foto
-  celular: string;
-  activo: boolean;
+  name: string;
+  specialty: string;      // e.g. "Manicurista"
+  categories: string[];   // categories handled
+  photo: string;          // base64 image or '' when unset
+  phone: string;
+  active: boolean;
 }
 
-/* ---------- citas ---------- */
-export const ESTADOS_CITA = ['pendiente', 'confirmada', 'atendida', 'cancelada'] as const;
-export type EstadoCita = (typeof ESTADOS_CITA)[number];
+/* ---------- Appointments ---------- */
+export const APPOINTMENT_STATUSES = ['pendiente', 'confirmada', 'atendida', 'cancelada'] as const;
+export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
 
-export const METODOS_PAGO = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'] as const;
-export type MetodoPago = (typeof METODOS_PAGO)[number];
+export const PAYMENT_METHODS = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'] as const;
+export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
 
-export const MODOS_CITA = ['Cita para un servicio', 'Solicitar evaluación'] as const;
-export type ModoCita = (typeof MODOS_CITA)[number];
+export const BOOKING_MODES = ['Cita para un servicio', 'Solicitar evaluación'] as const;
+export type BookingMode = (typeof BOOKING_MODES)[number];
 
-export const SERVICIO_ASESORIA = 'Aún no lo sé · quiero asesoría';
+export const CONSULTATION_SERVICE = 'Aún no lo sé · quiero asesoría';
 
-export interface Pago {
-  metodo: MetodoPago;
-  monto: number;
-  fecha: string;          // YYYY-MM-DD
+export interface Payment {
+  method: PaymentMethod;
+  amount: number;
+  date: string;           // YYYY-MM-DD
 }
 
-export interface Cita {
+export interface Appointment {
   id: string;
-  modo: ModoCita;
-  nombre: string;
-  celular: string;
-  servicio: string;
-  categoria: string;
-  profesionalId: string;
-  fecha: string;          // YYYY-MM-DD
-  hora: string;           // HH:MM (24 h)
-  duracion: number;       // minutos
-  precio: number;         // S/
-  estado: EstadoCita;
-  pago: Pago | null;
-  origen: 'web' | 'panel';
+  mode: BookingMode;
+  clientName: string;
+  phone: string;
+  service: string;
+  category: string;
+  professionalId: string;
+  date: string;           // YYYY-MM-DD
+  time: string;           // HH:MM (24h)
+  duration: number;       // minutes
+  price: number;          // S/
+  status: AppointmentStatus;
+  payment: Payment | null;
+  source: 'web' | 'panel';
 }
 
-export type CitaPagada = Cita & { pago: Pago };
+export type PaidAppointment = Appointment & { payment: Payment };
 
-export function estaPagada(c: Cita): c is CitaPagada {
-  return c.pago !== null;
+export function isPaidAppointment(appointment: Appointment): appointment is PaidAppointment {
+  return appointment.payment !== null;
 }
 
-export function esMetodoPago(valor: string): valor is MetodoPago {
-  return (METODOS_PAGO as readonly string[]).includes(valor);
+export function isPaymentMethod(value: string): value is PaymentMethod {
+  return (PAYMENT_METHODS as readonly string[]).includes(value);
 }
 
-/* ---------- panel ---------- */
-export type Rol = 'admin' | 'profesional';
+export function isAppointmentStatus(value: string): value is AppointmentStatus {
+  return (APPOINTMENT_STATUSES as readonly string[]).includes(value);
+}
 
-export interface Usuario {
+/* ---------- Panel ---------- */
+export type Role = 'admin' | 'professional';
+
+export interface User {
   email: string;
-  clave: string;
-  nombre: string;
-  rol: Rol;
-  profesionalId: string;  // '' si no está vinculada a una profesional
+  password: string;
+  name: string;
+  role: Role;
+  professionalId: string; // '' if not linked to a professional
 }
 
-export interface Sesion {
+export interface Session {
   email: string;
-  nombre: string;
-  rol: Rol;
-  profesionalId: string;
+  name: string;
+  role: Role;
+  professionalId: string;
 }
 
-export interface ItemMenu {
+interface MenuItem {
   id: string;
-  icono: string;
-  texto: string;
+  icon: string;
+  label: string;
 }
 
-export interface GrupoMenu {
-  titulo: string;
-  items: ItemMenu[];
+interface MenuGroup {
+  title: string;
+  items: MenuItem[];
 }
 
-export interface ConfigRol {
-  etiqueta: string;
-  grupos: GrupoMenu[];
+export interface RoleConfig {
+  label: string;
+  groups: MenuGroup[];
 }
 
-export interface Servicio {
+export interface ServiceItem {
   id: string;
-  nombre: string;
-  cat: string;
-  dur: number;
-  precio: number;
-  desc: string;
-  activo: boolean;
+  name: string;
+  category: string;
+  duration: number;
+  price: number;
+  description: string;
+  active: boolean;
 }
 
-export interface Producto {
+export interface Product {
   id: string;
-  nombre: string;
-  marca: string;
-  categoria: string;
-  precio: number;
+  name: string;
+  brand: string;
+  category: string;
+  price: number;
   stock: number;
-  minimo: number;
+  minStock: number;
 }

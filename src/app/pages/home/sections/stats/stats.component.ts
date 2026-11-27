@@ -1,9 +1,9 @@
 import { Component, Input } from '@angular/core';
-import { Estadistica } from '../../../../core/models';
+import { StatItem } from '../../../../core/models';
 import { CountUpDirective } from '../../../../shared/count-up.directive';
 import { RevealDirective } from '../../../../shared/reveal.directive';
 
-/** Números animados (150+ clientas, 5 ★, ...) */
+/** Animated studio metrics strip. */
 @Component({
   standalone: true,
   selector: 'app-stats',
@@ -11,9 +11,9 @@ import { RevealDirective } from '../../../../shared/reveal.directive';
   template: `
     <section class="stats-section">
       <div class="container stats">
-        @for (s of datos; track s.texto; let i = $index) {
+        @for (stat of stats; track stat.label; let i = $index) {
           <div data-reveal [style.--delay]="i * 0.1 + 's'">
-            <b [appCountUp]="s.valor" [decimales]="s.decimales ?? 0">0</b><span>{{ s.texto }}</span>
+            <b [appCountUp]="stat.value" [decimals]="stat.decimals ?? 0">0</b><span>{{ stat.label }}</span>
           </div>
         }
       </div>
@@ -21,5 +21,5 @@ import { RevealDirective } from '../../../../shared/reveal.directive';
   `
 })
 export class StatsComponent {
-  @Input({ required: true }) datos: Estadistica[] = [];
+  @Input({ required: true }) stats: StatItem[] = [];
 }

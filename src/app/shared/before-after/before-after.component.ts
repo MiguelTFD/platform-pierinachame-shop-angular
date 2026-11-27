@@ -1,34 +1,32 @@
 import { Component, Input, signal } from '@angular/core';
+import { readEventValue } from '../../core/validators';
 
-/**
- * Comparador antes / después (antes: activarComparadores en script.js).
- *   <app-before-after titulo="Cejas" descripcion="..." antes="img/a.png" despues="img/b.png" />
- */
+/** Interactive before/after comparison slider. */
 @Component({
   standalone: true,
   selector: 'app-before-after',
   host: { class: 'transformation' },
   template: `
     <div class="compare" [style.--split]="split() + '%'">
-      <div class="before" [style.background-image]="'url(' + antes + ')'"><span>Antes</span></div>
-      <div class="after" [style.background-image]="'url(' + despues + ')'"><span>Después</span></div>
+      <div class="before" [style.background-image]="'url(' + before + ')'"><span>Antes</span></div>
+      <div class="after" [style.background-image]="'url(' + after + ')'"><span>Después</span></div>
       <i></i>
       <input type="range" min="0" max="100" [value]="split()"
-             (input)="mover($event)" aria-label="Comparar antes y después">
+             (input)="onMove($event)" aria-label="Comparar antes y después">
     </div>
-    <h3>{{ titulo }}</h3>
-    <p>{{ descripcion }}</p>
+    <h3>{{ title }}</h3>
+    <p>{{ description }}</p>
   `
 })
 export class BeforeAfterComponent {
-  @Input({ required: true }) titulo!: string;
-  @Input() descripcion = '';
-  @Input({ required: true }) antes!: string;
-  @Input({ required: true }) despues!: string;
+  @Input({ required: true }) title!: string;
+  @Input() description = '';
+  @Input({ required: true }) before!: string;
+  @Input({ required: true }) after!: string;
 
   protected readonly split = signal(50);
 
-  protected mover(e: Event): void {
-    this.split.set(Number((e.target as HTMLInputElement).value));
+  protected onMove(event: Event): void {
+    this.split.set(Number(readEventValue(event)));
   }
 }

@@ -1,14 +1,12 @@
-import { Component, DestroyRef, HostListener, Input, afterNextRender, inject, signal } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
+import { Component, DestroyRef, HostListener, Input, afterNextRender, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { ScrollSpyService } from '../../core/scroll-spy.service';
 
-const UMBRAL_SCROLL_PX = 40;
-const BREAKPOINT_MOVIL_PX = 900;
+const SCROLL_THRESHOLD_PX = 40;
+const MOBILE_BREAKPOINT_PX = 900;
 
-/**
- * Header reutilizable para todas las páginas de la web.
- */
+/** Reusable public site header. */
 @Component({
   standalone: true,
   selector: 'app-site-header',
@@ -16,40 +14,40 @@ const BREAKPOINT_MOVIL_PX = 900;
   templateUrl: './site-header.component.html'
 })
 export class SiteHeaderComponent {
-  @Input() mostrarLogin = false;
-  @Input() ctaTexto = 'Reservar cita';
+  @Input() showLogin = false;
+  @Input() ctaLabel = 'Reservar cita';
   @Input() ctaFragment = 'reservar';
-  @Input() ctaPrimario = true;
+  @Input() ctaPrimary = true;
 
   protected readonly spy = inject(ScrollSpyService);
   private readonly document = inject(DOCUMENT);
 
-  protected readonly menuAbierto = signal(false);
-  protected readonly conScroll = signal(false);
+  protected readonly menuOpen = signal(false);
+  protected readonly isScrolled = signal(false);
 
   constructor() {
     const destroyRef = inject(DestroyRef);
-    afterNextRender(() => this.conScroll.set(scrollY > UMBRAL_SCROLL_PX));
+    afterNextRender(() => this.isScrolled.set(scrollY > SCROLL_THRESHOLD_PX));
     destroyRef.onDestroy(() => this.document.body.classList.remove('menu-open'));
   }
 
   @HostListener('window:scroll')
-  alHacerScroll(): void {
-    this.conScroll.set(scrollY > UMBRAL_SCROLL_PX);
+  onScroll(): void {
+    this.isScrolled.set(scrollY > SCROLL_THRESHOLD_PX);
   }
 
   @HostListener('window:keydown.escape')
-  alPresionarEscape(): void {
-    this.abrirMenu(false);
+  onEscape(): void {
+    this.setMenuOpen(false);
   }
 
   @HostListener('window:resize')
-  alCambiarTamano(): void {
-    if (innerWidth > BREAKPOINT_MOVIL_PX) this.abrirMenu(false);
+  onResize(): void {
+    if (innerWidth > MOBILE_BREAKPOINT_PX) this.setMenuOpen(false);
   }
 
-  protected abrirMenu(abrir: boolean): void {
-    this.menuAbierto.set(abrir);
-    this.document.body.classList.toggle('menu-open', abrir);
+  protected setMenuOpen(open: boolean): void {
+    this.menuOpen.set(open);
+    this.document.body.classList.toggle('menu-open', open);
   }
 }

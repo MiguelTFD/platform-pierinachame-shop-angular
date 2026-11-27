@@ -1,49 +1,49 @@
 import { Component, computed, inject } from '@angular/core';
+import { AppointmentsService } from '../../../core/appointments.service';
 import { AuthService } from '../../../core/auth.service';
-import { CitasService } from '../../../core/citas.service';
-import { fechaCorta, horaAMPM, hoyISO, inicioSemana, sumarDias } from '../../../core/fechas';
-import { comisionDe, compararCitaCronologica, soles } from '../../../core/formato';
-import { Cita } from '../../../core/models';
-import { ProductosService } from '../../../core/productos.service';
-import { ProfesionalesService } from '../../../core/profesionales.service';
+import { addDays, formatTimeAMPM, shortDate, startOfWeek, todayISO } from '../../../core/dates';
+import { calculateCommission, compareAppointmentsByDateTime, formatCurrency } from '../../../core/format';
+import { Appointment } from '../../../core/models';
+import { ProductsService } from '../../../core/products.service';
+import { ProfessionalsService } from '../../../core/professionals.service';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 
-/** Inicio del panel. La administradora ve todo el estudio; cada profesional, solo lo suyo. */
+/** Panel home overview. Admin sees studio-wide stats; professionals see their own. */
 @Component({
   standalone: true,
   selector: 'app-dashboard-view',
   imports: [AvatarComponent],
   template: `
     <p class="hello">
-      Hola, {{ primerNombre() }}.
-      {{ auth.esAdmin() ? 'Así va tu estudio hoy, ' : 'Esto es lo que tienes hoy, ' }}{{ fechaCorta(hoy) }}.
+      Hola, {{ firstName() }}.
+      {{ auth.isAdmin() ? 'Así va tu estudio hoy, ' : 'Esto es lo que tienes hoy, ' }}{{ shortDate(today) }}.
     </p>
 
     <div class="stats">
-      <div class="stat"><span>Citas de hoy</span><b>{{ deHoy().length }}</b></div>
-      @if (auth.esAdmin()) {
-        <div class="stat"><span>Por confirmar</span><b>{{ porConfirmar() }}</b></div>
-        <div class="stat"><span>Cobrado hoy</span><b>{{ soles(cobradoHoy()) }}</b></div>
-        <div class="stat"><span>Productos con stock bajo</span><b>{{ productos.stockBajo().length }}</b></div>
+      <div class="stat"><span>Citas de hoy</span><b>{{ todayAppointments().length }}</b></div>
+      @if (auth.isAdmin()) {
+        <div class="stat"><span>Por confirmar</span><b>{{ pendingCount() }}</b></div>
+        <div class="stat"><span>Cobrado hoy</span><b>{{ formatCurrency(collectedToday()) }}</b></div>
+        <div class="stat"><span>Productos con stock bajo</span><b>{{ products.lowStock().length }}</b></div>
       } @else {
-        <div class="stat"><span>Clientas esta semana</span><b>{{ clientasSemana() }}</b></div>
-        <div class="stat"><span>Comisión del mes</span><b>{{ soles(comisionMes()) }}</b></div>
+        <div class="stat"><span>Clientas esta semana</span><b>{{ weeklyClients() }}</b></div>
+        <div class="stat"><span>Comisión del mes</span><b>{{ formatCurrency(monthlyCommission()) }}</b></div>
       }
     </div>
 
     <div class="panel-box">
       <h2>Citas de hoy</h2>
-      @for (c of deHoy(); track c.id) {
+      @for (appointment of todayAppointments(); track appointment.id) {
         <div class="cita">
-          <time>{{ horaAMPM(c.hora) }}</time>
-          @if (auth.esAdmin()) {
-            <app-avatar [nombre]="prof(c).nombre" [foto]="prof(c).foto" [tamano]="36" />
+          <time>{{ formatTimeAMPM(appointment.time) }}</time>
+          @if (auth.isAdmin()) {
+            <app-avatar [name]="professionalInfo(appointment).name" [photo]="professionalInfo(appointment).photo" [size]="36" />
           }
           <div class="cita-txt">
-            <b>{{ c.servicio }}</b>
-            <span>{{ c.nombre }} · {{ c.categoria || 'Asesoría' }} · {{ asignada(c) }} · {{ c.duracion }} min</span>
+            <b>{{ appointment.service }}</b>
+            <span>{{ appointment.clientName }} · {{ appointment.category || 'Asesoría' }} · {{ assigneeLabel(appointment) }} · {{ appointment.duration }} min</span>
           </div>
-          <span [class]="'estado estado-' + c.estado">{{ c.estado }}</span>
+          <span [class]="'estado estado-' + appointment.status">{{ appointment.status }}</span>
         </div>
       } @empty {
         <p class="mini">No hay citas para hoy.</p>
@@ -52,14 +52,14 @@ import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 
     <div class="panel-box">
       <h2>Próximos días</h2>
-      @for (c of proximas(); track c.id) {
+      @for (appointment of upcomingAppointments(); track appointment.id) {
         <div class="cita">
-          <time>{{ fechaCorta(c.fecha) }}<br><small>{{ horaAMPM(c.hora) }}</small></time>
+          <time>{{ shortDate(appointment.date) }}<br><small>{{ formatTimeAMPM(appointment.time) }}</small></time>
           <div class="cita-txt">
-            <b>{{ c.servicio }}</b>
-            <span>{{ c.nombre }} · {{ c.categoria || 'Asesoría' }} · {{ asignada(c) }}</span>
+            <b>{{ appointment.service }}</b>
+            <span>{{ appointment.clientName }} · {{ appointment.category || 'Asesoría' }} · {{ assigneeLabel(appointment) }}</span>
           </div>
-          <span [class]="'estado estado-' + c.estado">{{ c.estado }}</span>
+          <span [class]="'estado estado-' + appointment.status">{{ appointment.status }}</span>
         </div>
       } @empty {
         <p class="mini">No hay citas en los próximos días.</p>
@@ -69,58 +69,65 @@ import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 })
 export class DashboardViewComponent {
   protected readonly auth = inject(AuthService);
-  protected readonly productos = inject(ProductosService);
-  private readonly citas = inject(CitasService);
-  private readonly profesionales = inject(ProfesionalesService);
+  protected readonly products = inject(ProductsService);
+  private readonly appointments = inject(AppointmentsService);
+  private readonly professionals = inject(ProfessionalsService);
 
-  protected readonly hoy = hoyISO();
-  protected readonly fechaCorta = fechaCorta;
-  protected readonly horaAMPM = horaAMPM;
-  protected readonly soles = soles;
+  protected readonly today = todayISO();
+  protected readonly shortDate = shortDate;
+  protected readonly formatTimeAMPM = formatTimeAMPM;
+  protected readonly formatCurrency = formatCurrency;
 
-  protected readonly primerNombre = computed(() => this.auth.nombre().split(' ')[0]);
+  protected readonly firstName = computed(() => this.auth.displayName().split(' ')[0]);
 
-  /** Administradora: todas. Trabajadora: solo las de sus categorías. Sin las canceladas. */
-  private readonly visibles = computed(() =>
-    this.citas.lista().filter((c) => c.estado !== 'cancelada' && this.auth.puedeVer(c)));
+  private readonly visibleAppointments = computed(() =>
+    this.appointments.items().filter((item) => item.status !== 'cancelada' && this.auth.canView(item)));
 
-  protected readonly deHoy = computed(() =>
-    this.visibles().filter((c) => c.fecha === this.hoy).sort((a, b) => a.hora.localeCompare(b.hora)));
+  protected readonly todayAppointments = computed(() =>
+    this.visibleAppointments()
+      .filter((item) => item.date === this.today)
+      .sort((a, b) => a.time.localeCompare(b.time)));
 
-  protected readonly proximas = computed(() => {
-    const limite = sumarDias(this.hoy, 7);
-    return this.visibles()
-      .filter((c) => c.fecha > this.hoy && c.fecha <= limite)
-      .sort(compararCitaCronologica)
+  protected readonly upcomingAppointments = computed(() => {
+    const limit = addDays(this.today, 7);
+    return this.visibleAppointments()
+      .filter((item) => item.date > this.today && item.date <= limit)
+      .sort(compareAppointmentsByDateTime)
       .slice(0, 8);
   });
 
-  protected readonly porConfirmar = computed(() =>
-    this.citas.lista().filter((c) => c.estado === 'pendiente' && c.fecha >= this.hoy).length);
+  protected readonly pendingCount = computed(() =>
+    this.appointments.items().filter((item) => item.status === 'pendiente' && item.date >= this.today).length);
 
-  protected readonly cobradoHoy = computed(() =>
-    this.citas.lista().reduce((t, c) => t + (c.pago?.fecha === this.hoy ? c.pago.monto : 0), 0));
+  protected readonly collectedToday = computed(() =>
+    this.appointments.items().reduce((total, item) =>
+      total + (item.payment?.date === this.today ? item.payment.amount : 0), 0));
 
-  protected readonly clientasSemana = computed(() => {
-    const desde = inicioSemana(this.hoy);
-    const hasta = sumarDias(desde, 6);
-    return new Set(this.visibles().filter((c) => c.fecha >= desde && c.fecha <= hasta).map((c) => c.celular)).size;
+  protected readonly weeklyClients = computed(() => {
+    const from = startOfWeek(this.today);
+    const to = addDays(from, 6);
+    return new Set(
+      this.visibleAppointments()
+        .filter((item) => item.date >= from && item.date <= to)
+        .map((item) => item.phone),
+    ).size;
   });
 
-  protected readonly comisionMes = computed(() => {
-    const mes = this.hoy.slice(0, 7);
-    const id = this.auth.sesion()?.profesionalId ?? '';
-    return this.visibles()
-      .filter((c) => c.estado === 'atendida' && c.fecha.startsWith(mes) && c.profesionalId === id)
-      .reduce((t, c) => t + comisionDe(c.precio), 0);
+  protected readonly monthlyCommission = computed(() => {
+    const month = this.today.slice(0, 7);
+    const professionalId = this.auth.session()?.professionalId ?? '';
+    return this.visibleAppointments()
+      .filter((item) => item.status === 'atendida' && item.date.startsWith(month) && item.professionalId === professionalId)
+      .reduce((total, item) => total + calculateCommission(item.price), 0);
   });
 
-  /** "Te toca a ti" para la trabajadora, o el nombre de quien la atiende */
-  protected asignada(c: Cita): string {
-    return c.profesionalId === this.auth.sesion()?.profesionalId ? 'te toca a ti' : this.prof(c).nombre;
+  protected assigneeLabel(appointment: Appointment): string {
+    return appointment.professionalId === this.auth.session()?.professionalId
+      ? 'te toca a ti'
+      : this.professionalInfo(appointment).name;
   }
 
-  protected prof(c: Cita): { nombre: string; foto: string } {
-    return this.profesionales.porId(c.profesionalId) ?? { nombre: 'Sin asignar', foto: '' };
+  protected professionalInfo(appointment: Appointment): { name: string; photo: string } {
+    return this.professionals.getById(appointment.professionalId) ?? { name: 'Sin asignar', photo: '' };
   }
 }

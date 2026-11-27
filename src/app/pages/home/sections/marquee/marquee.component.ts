@@ -1,10 +1,6 @@
 import { Component, Input } from '@angular/core';
 
-/**
- * Cinta de texto que se desplaza sola.
- * Repetimos la lista 2 veces para que la animación no tenga cortes.
- *   <app-marquee [items]="['Manicure', 'Pedicure']" />
- */
+/** Infinite horizontal marquee banner. */
 @Component({
   standalone: true,
   selector: 'app-marquee',

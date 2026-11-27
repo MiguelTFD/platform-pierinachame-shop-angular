@@ -2,7 +2,6 @@
   <div class="container">
     <div class="booking-box apilado" data-reveal>
 
-      
       <div class="booking-top">
         <div class="booking-info">
           <span class="eyebrow">Da el primer paso</span>
@@ -24,46 +23,44 @@
           </div>
           <div class="map-info">
             <b>Pierina Chame Studio</b>
-            <span>📍 {{ direccion }}</span>
-            <span>🕒 {{ horario }}</span>
+            <span>📍 {{ address }}</span>
+            <span>🕒 {{ hours }}</span>
           </div>
         </div>
       </div>
 
-      <!-- ABAJO: el formulario a todo el ancho -->
-      <form class="form-card" [formGroup]="form" (ngSubmit)="enviar()">
+      <form class="form-card" [formGroup]="form" (ngSubmit)="submit()">
         <h3>¿Qué deseas hacer?</h3>
         <div class="mode">
-          <button type="button" [class.on]="modo() === 'Cita para un servicio'"
-                  (click)="modo.set('Cita para un servicio')">Cita para un servicio</button>
-          <button type="button" [class.on]="modo() === 'Solicitar evaluación'"
-                  (click)="modo.set('Solicitar evaluación')">Solicitar evaluación</button>
+          <button type="button" [class.on]="mode() === 'Cita para un servicio'"
+                  (click)="mode.set('Cita para un servicio')">Cita para un servicio</button>
+          <button type="button" [class.on]="mode() === 'Solicitar evaluación'"
+                  (click)="mode.set('Solicitar evaluación')">Solicitar evaluación</button>
         </div>
 
         <div class="form-cols">
-          <!-- columna 1: tus datos -->
           <div class="form-col">
             <p class="paso"><b>1</b> Tus datos</p>
             <div class="field">
               <label for="name">Nombre</label>
-              <input type="text" id="name" formControlName="nombre" placeholder="Tu nombre"
-                     autocomplete="name" (input)="limpiarNombre($event)">
-              @if (error('nombre')) { <small class="field-err">{{ error('nombre') }}</small> }
+              <input type="text" id="name" formControlName="name" placeholder="Tu nombre"
+                     autocomplete="name" (input)="sanitizeName($event)">
+              @if (fieldError('name')) { <small class="field-err">{{ fieldError('name') }}</small> }
             </div>
             <div class="field">
-              <label for="celular">WhatsApp / celular</label>
-              <input type="tel" id="celular" formControlName="celular" placeholder="9XX XXX XXX"
-                     maxlength="9" inputmode="numeric" autocomplete="tel" (input)="limpiarCelular($event)">
-              @if (error('celular')) { <small class="field-err">{{ error('celular') }}</small> }
+              <label for="phone">WhatsApp / celular</label>
+              <input type="tel" id="phone" formControlName="phone" placeholder="9XX XXX XXX"
+                     maxlength="9" inputmode="numeric" autocomplete="tel" (input)="sanitizePhone($event)">
+              @if (fieldError('phone')) { <small class="field-err">{{ fieldError('phone') }}</small> }
             </div>
             <div class="field">
               <label for="service">Servicio de interés</label>
-              <select id="service" (change)="elegirServicio($event)">
-                <option [value]="asesoria" [selected]="servicio() === asesoria">{{ asesoria }}</option>
-                @for (g of grupos(); track g.categoria) {
-                  <optgroup [label]="g.categoria">
-                    @for (s of g.servicios; track s) {
-                      <option [value]="s" [selected]="servicio() === s">{{ s }}</option>
+              <select id="service" (change)="selectService($event)">
+                <option [value]="consultationService" [selected]="selectedService() === consultationService">{{ consultationService }}</option>
+                @for (group of serviceGroups(); track group.category) {
+                  <optgroup [label]="group.category">
+                    @for (serviceName of group.services; track serviceName) {
+                      <option [value]="serviceName" [selected]="selectedService() === serviceName">{{ serviceName }}</option>
                     }
                   </optgroup>
                 }
@@ -71,45 +68,42 @@
             </div>
           </div>
 
-          <!-- columna 2: día -->
           <div class="form-col">
             <p class="paso"><b>2</b> Elige el día</p>
             <div class="dias" role="radiogroup" aria-label="Día">
-              @for (d of dias; track d) {
-                <button type="button" class="dia" role="radio" [attr.aria-checked]="dia() === d"
-                        [class.on]="dia() === d" (click)="elegirDia(d)">
-                  <small>{{ nombreDia(d) }}</small>
-                  <b>{{ numeroDia(d) }}</b>
-                  <small>{{ nombreMes(d) }}</small>
+              @for (day of days; track day) {
+                <button type="button" class="dia" role="radio" [attr.aria-checked]="selectedDay() === day"
+                        [class.on]="selectedDay() === day" (click)="selectDay(day)">
+                  <small>{{ dayName(day) }}</small>
+                  <b>{{ dayNumber(day) }}</b>
+                  <small>{{ monthName(day) }}</small>
                 </button>
               }
             </div>
-
           </div>
         </div>
 
-        <!-- fila 2: horario tipo cine, centrado -->
         <div class="form-horario">
           <p class="paso"><b>3</b> Elige tu horario</p>
           <div class="cine">
-            <div class="pantalla" aria-hidden="true">Horarios del {{ nombreDia(dia()) }} {{ numeroDia(dia()) }}</div>
+            <div class="pantalla" aria-hidden="true">Horarios del {{ dayName(selectedDay()) }} {{ dayNumber(selectedDay()) }}</div>
 
-            @for (f of franjas(); track f.nombre) {
+            @for (period of timePeriods(); track period.label) {
               <div class="franja">
-                <span class="franja-nombre">{{ f.nombre }}</span>
+                <span class="franja-nombre">{{ period.label }}</span>
                 <div class="asientos">
-                  @for (a of f.asientos; track a.hora) {
+                  @for (slot of period.slots; track slot.time) {
                     <button type="button" class="asiento"
-                            [class.ocupado]="a.estado !== 'libre'" [class.on]="hora() === a.hora"
-                            [disabled]="a.estado !== 'libre'" [attr.aria-pressed]="hora() === a.hora"
-                            [attr.aria-label]="a.texto + (a.estado === 'libre' ? '' : ' (no disponible)')"
-                            (click)="elegirHora(a)">{{ a.texto }}</button>
+                            [class.ocupado]="slot.status !== 'free'" [class.on]="selectedTime() === slot.time"
+                            [disabled]="slot.status !== 'free'" [attr.aria-pressed]="selectedTime() === slot.time"
+                            [attr.aria-label]="slot.label + (slot.status === 'free' ? '' : ' (no disponible)')"
+                            (click)="selectSlot(slot)">{{ slot.label }}</button>
                   }
                 </div>
               </div>
             }
 
-            @if (!hayLibres()) {
+            @if (!hasAvailableSlots()) {
               <p class="sin-horarios">No quedan horarios libres este día. Prueba con otro día.</p>
             }
 
@@ -121,12 +115,12 @@
           </div>
         </div>
 
-        @if (resumen()) {
-          <p class="resumen-cita"><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> {{ resumen() }}</p>
-        } @else if (enviado()) {
+        @if (summary()) {
+          <p class="resumen-cita"><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> {{ summary() }}</p>
+        } @else if (submitted()) {
           <small class="field-err">Elige un horario disponible.</small>
         }
-        @if (errorReserva()) { <small class="field-err">{{ errorReserva() }}</small> }
+        @if (bookingError()) { <small class="field-err">{{ bookingError() }}</small> }
 
         <button class="btn primary" type="submit">Solicitar cita →</button>
         <small>Recepción te confirma por WhatsApp. El precio final se define en la evaluación.</small>

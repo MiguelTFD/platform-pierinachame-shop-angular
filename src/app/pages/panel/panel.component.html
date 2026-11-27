@@ -1,21 +1,20 @@
 <div class="app">
-  <aside class="side" [class.open]="menuAbierto()" aria-label="Menú del panel">
+  <aside class="side" [class.open]="menuOpen()" aria-label="Menú del panel">
     <a routerLink="/" class="brand-logo">Pierina <span>Chame</span><small>Beauty Studio</small></a>
 
     <div class="side-user">
-      <app-avatar [nombre]="auth.nombre()" [foto]="auth.profesional()?.foto ?? ''" [tamano]="44" />
-      <div><b>{{ auth.nombre() }}</b><span>{{ rol()?.etiqueta }}</span></div>
+      <app-avatar [name]="auth.displayName()" [photo]="auth.professional()?.photo ?? ''" [size]="44" />
+      <div><b>{{ auth.displayName() }}</b><span>{{ roleConfig()?.label }}</span></div>
     </div>
 
-    <!-- menú según el rol -->
     <nav aria-label="Secciones">
-      @for (g of rol()?.grupos ?? []; track g.titulo) {
+      @for (group of roleConfig()?.groups ?? []; track group.title) {
         <div class="nav-group">
-          <h3>{{ g.titulo }}</h3>
-          @for (item of g.items; track item.id) {
-            <button type="button" class="nav-item" [class.on]="vista() === item.id"
-                    [attr.aria-current]="vista() === item.id ? 'page' : null" (click)="ir(item.id)">
-              <i class="fa-solid" [class]="item.icono" aria-hidden="true"></i>{{ item.texto }}
+          <h3>{{ group.title }}</h3>
+          @for (item of group.items; track item.id) {
+            <button type="button" class="nav-item" [class.on]="activeView() === item.id"
+                    [attr.aria-current]="activeView() === item.id ? 'page' : null" (click)="navigateTo(item.id)">
+              <i class="fa-solid" [class]="item.icon" aria-hidden="true"></i>{{ item.label }}
             </button>
           }
         </div>
@@ -24,25 +23,24 @@
 
     <div class="side-bottom">
       <a class="nav-item" routerLink="/"><i class="fa-solid fa-globe" aria-hidden="true"></i> Ver la web</a>
-      <button class="nav-item" type="button" (click)="auth.salir()">
+      <button class="nav-item" type="button" (click)="auth.logout()">
         <i class="fa-solid fa-arrow-right-from-bracket" aria-hidden="true"></i> Cerrar sesión
       </button>
     </div>
   </aside>
-  <div class="scrim" [class.open]="menuAbierto()" (click)="menuAbierto.set(false)"></div>
+  <div class="scrim" [class.open]="menuOpen()" (click)="menuOpen.set(false)"></div>
 
   <div class="main">
     <header class="topbar">
       <button class="menu-btn" type="button" aria-label="Abrir menú"
-              [attr.aria-expanded]="menuAbierto()" (click)="menuAbierto.set(!menuAbierto())">
+              [attr.aria-expanded]="menuOpen()" (click)="menuOpen.set(!menuOpen())">
         <i class="fa-solid fa-bars" aria-hidden="true"></i>
       </button>
-      <h1>{{ tituloVista() }}</h1>
+      <h1>{{ viewTitle() }}</h1>
       <span class="spacer"></span>
 
-      <!-- Notificaciones del navegador -->
-      @if (notis.soportado) {
-        @switch (notis.permiso()) {
+      @if (notifications.isSupported) {
+        @switch (notifications.permission()) {
           @case ('granted') {
             <span class="noti-estado" title="Te avisaremos cuando llegue una cita nueva">
               <i class="fa-solid fa-bell"></i><span class="noti-txt">Notificaciones activas</span>
@@ -54,7 +52,7 @@
             </span>
           }
           @default {
-            <button class="btn-sm" type="button" (click)="notis.pedirPermiso()">
+            <button class="btn-sm" type="button" (click)="notifications.requestPermission()">
               <i class="fa-regular fa-bell"></i><span class="noti-txt">Activar notificaciones</span>
             </button>
           }
@@ -63,37 +61,35 @@
     </header>
 
     <main class="view">
-      <!-- Cada opción del menú es un componente (las de admin solo las ve la administradora) -->
-      @switch (vista()) {
+      @switch (activeView()) {
         @case ('dashboard') { <app-dashboard-view /> }
 
-        @case ('agenda') { @if (auth.esAdmin()) { <app-agenda-view /> } }
-        @case ('citas') { @if (auth.esAdmin()) { <app-citas-view /> } }
-        @case ('caja') { @if (auth.esAdmin()) { <app-caja-view /> } }
-        @case ('inventario') { @if (auth.esAdmin()) { <app-inventario-view /> } }
-        @case ('reportes') { @if (auth.esAdmin()) { <app-reportes-view /> } }
-        @case ('servicios') { @if (auth.esAdmin()) { <app-servicios-view /> } }
-        @case ('categorias') { @if (auth.esAdmin()) { <app-categorias-view /> } }
-        @case ('profesionales') { @if (auth.esAdmin()) { <app-profesionales-view /> } }
-        @case ('clientas') { @if (auth.esAdmin()) { <app-clientas-view /> } }
-        @case ('usuarios') { @if (auth.esAdmin()) { <app-usuarios-view /> } }
+        @case ('agenda') { @if (auth.isAdmin()) { <app-agenda-view /> } }
+        @case ('appointments') { @if (auth.isAdmin()) { <app-appointments-view /> } }
+        @case ('cash-register') { @if (auth.isAdmin()) { <app-cash-register-view /> } }
+        @case ('inventory') { @if (auth.isAdmin()) { <app-inventory-view /> } }
+        @case ('reports') { @if (auth.isAdmin()) { <app-reports-view /> } }
+        @case ('services') { @if (auth.isAdmin()) { <app-services-view /> } }
+        @case ('categories') { @if (auth.isAdmin()) { <app-categories-view /> } }
+        @case ('professionals') { @if (auth.isAdmin()) { <app-professionals-view /> } }
+        @case ('clients') { @if (auth.isAdmin()) { <app-clients-view /> } }
+        @case ('users') { @if (auth.isAdmin()) { <app-users-view /> } }
 
-        @case ('mis-clientas') { <app-clientas-view [soloMias]="true" /> }
-        @case ('mis-servicios') { <app-mis-servicios-view /> }
-        @case ('comisiones') { <app-comisiones-view /> }
-        @case ('perfil') { <app-perfil-view /> }
+        @case ('my-clients') { <app-clients-view [onlyMine]="true" /> }
+        @case ('my-services') { <app-my-services-view /> }
+        @case ('commissions') { <app-commissions-view /> }
+        @case ('profile') { <app-profile-view /> }
       }
     </main>
   </div>
 </div>
 
-<!-- Avisos dentro del panel -->
 <div class="avisos" aria-live="polite">
-  @for (a of notis.avisos(); track a.id) {
+  @for (notice of notifications.notices(); track notice.id) {
     <div class="aviso">
       <i class="fa-solid fa-bell"></i>
-      <div><b>{{ a.titulo }}</b><span>{{ a.texto }}</span></div>
-      <button class="icon-btn" type="button" aria-label="Cerrar aviso" (click)="notis.cerrar(a.id)"><i class="fa-solid fa-xmark"></i></button>
+      <div><b>{{ notice.title }}</b><span>{{ notice.body }}</span></div>
+      <button class="icon-btn" type="button" aria-label="Cerrar aviso" (click)="notifications.dismiss(notice.id)"><i class="fa-solid fa-xmark"></i></button>
     </div>
   }
 </div>

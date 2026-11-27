@@ -1,0 +1,62 @@
+<div class="bar">
+  <p>{{ filteredServices().length }} {{ selectedCategory() ? 'servicios en ' + selectedCategory() : 'servicios en tu catálogo' }}.</p>
+  <button class="btn-sm" type="button" (click)="openDrawer(null)">
+    <i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo servicio
+  </button>
+</div>
+
+<div class="filtro-chips" role="tablist" aria-label="Filtrar por categoría">
+  @for (option of filterOptions(); track option.value) {
+    <button type="button" class="chip-filtro" role="tab" [class.on]="selectedCategory() === option.value"
+            [attr.aria-selected]="selectedCategory() === option.value" (click)="selectedCategory.set(option.value)">
+      {{ option.label }} <span>{{ option.count }}</span>
+    </button>
+  }
+</div>
+
+@if (filteredServices().length) {
+  <div class="table-wrap">
+    <table class="tabla-movil">
+      <thead>
+        <tr>
+          <th>Servicio</th><th>Categoría</th><th>Duración</th><th>Precio</th>
+          <th>Profesionales</th><th>Estado</th><th><span class="sr">Acciones</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (service of filteredServices(); track service.id) {
+          <tr>
+            <td data-label="Servicio"><b>{{ service.name }}</b><br><span style="color:var(--muted);font-size:13px">{{ service.id }}</span></td>
+            <td data-label="Categoría">{{ service.category }}</td>
+            <td data-label="Duración">{{ service.duration }} min</td>
+            <td data-label="Precio">{{ formatCurrency(service.price) }}</td>
+            <td data-label="Profesionales">{{ specialistsFor(service.category) }}</td>
+            <td data-label="Estado"><span class="tag" [class.on]="service.active" [class.off]="!service.active">{{ service.active ? 'Activo' : 'Inactivo' }}</span></td>
+            <td class="acc">
+              <button class="icon-btn" type="button" [attr.aria-label]="'Editar ' + service.name" (click)="openDrawer(service)">
+                <i class="fa-solid fa-pen" aria-hidden="true"></i>
+              </button>
+              <button class="icon-btn" type="button" [attr.aria-label]="'Eliminar ' + service.name" (click)="remove(service)">
+                <i class="fa-regular fa-trash-can" aria-hidden="true"></i>
+              </button>
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  </div>
+} @else {
+  <div class="empty">
+    <i class="fa-solid fa-scissors" aria-hidden="true"></i>
+    <h2>{{ selectedCategory() ? 'Sin servicios en ' + selectedCategory() : 'Aún no hay servicios' }}</h2>
+    <p>Crea uno con “Nuevo servicio”.</p>
+  </div>
+}
+
+<app-service-drawer
+  [open]="editingState() !== null"
+  [service]="drawerService()"
+  [code]="drawerService()?.id ?? services.nextId()"
+  [initialCategory]="selectedCategory()"
+  (save)="save($event)"
+  (close)="editingState.set(null)" />

@@ -1,10 +1,10 @@
 import { Component, Input, signal } from '@angular/core';
-import { Testimonio } from '../../../../core/models';
+import { Testimonial } from '../../../../core/models';
 import { RevealDirective } from '../../../../shared/reveal.directive';
 import { SectionHeaderComponent } from '../../../../shared/section-header/section-header.component';
 import { SpotlightDirective } from '../../../../shared/spotlight.directive';
 
-/** Testimonios con pestañas para filtrar (antes: activarPestanasTestimonios) */
+/** Filterable client testimonials grid. */
 @Component({
   standalone: true,
   selector: 'app-testimonials',
@@ -12,23 +12,23 @@ import { SpotlightDirective } from '../../../../shared/spotlight.directive';
   template: `
     <section class="dark" id="testimonios">
       <div class="container">
-        <app-section-header eyebrow="Testimonios" titulo="Lo que dicen" destacado="nuestras clientas" />
+        <app-section-header eyebrow="Testimonios" title="Lo que dicen" highlight="nuestras clientas" />
 
         <div class="tabs" data-reveal>
-          @for (f of filtros; track f.id) {
-            <button type="button" class="tab" [class.on]="filtro() === f.id" (click)="filtro.set(f.id)">
-              {{ f.texto }}
+          @for (filter of filters; track filter.id) {
+            <button type="button" class="tab" [class.on]="activeFilter() === filter.id" (click)="activeFilter.set(filter.id)">
+              {{ filter.label }}
             </button>
           }
         </div>
 
         <div class="grid-3 reviews-grid">
-          @for (t of testimonios; track t.autora; let i = $index) {
+          @for (item of testimonials; track item.author; let i = $index) {
             <div class="card review" data-reveal [style.--delay]="(i % 3) * 0.1 + 's'"
-                 [class.hidden]="!seMuestra(t)">
+                 [class.hidden]="!isVisible(item)">
               <div class="stars">★★★★★</div>
-              <p>“{{ t.texto }}”</p>
-              <div class="author"><i>{{ t.iniciales }}</i>{{ t.autora }}</div>
+              <p>“{{ item.text }}”</p>
+              <div class="author"><i>{{ item.initials }}</i>{{ item.author }}</div>
             </div>
           }
         </div>
@@ -37,12 +37,12 @@ import { SpotlightDirective } from '../../../../shared/spotlight.directive';
   `
 })
 export class TestimonialsComponent {
-  @Input({ required: true }) testimonios: Testimonio[] = [];
-  @Input({ required: true }) filtros: { id: string; texto: string }[] = [];
+  @Input({ required: true }) testimonials: Testimonial[] = [];
+  @Input({ required: true }) filters: { id: string; label: string }[] = [];
 
-  protected readonly filtro = signal('todas');
+  protected readonly activeFilter = signal('all');
 
-  protected seMuestra(t: Testimonio): boolean {
-    return this.filtro() === 'todas' || t.categorias.includes(this.filtro());
+  protected isVisible(item: Testimonial): boolean {
+    return this.activeFilter() === 'all' || item.categories.includes(this.activeFilter());
   }
 }

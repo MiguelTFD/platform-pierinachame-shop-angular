@@ -14,8 +14,8 @@
       </div>
       <div class="rating">
         <div class="avatars">
-          @for (a of avatares; track a) {
-            <i>{{ a }}</i>
+          @for (initials of avatars; track initials) {
+            <i>{{ initials }}</i>
           }
         </div>
         <div>
@@ -25,13 +25,13 @@
       </div>
     </div>
 
-    <div class="arch" #arco>
+    <div class="arch" #arch>
       <div class="ring-badge">Calidad<br>Premium</div>
 
       <div class="hero-carousel">
         <div class="carousel-track">
-          @for (foto of fotos; track foto.src; let i = $index) {
-            <img [src]="foto.src" [alt]="foto.alt" class="carousel-img" [class.active]="i === actual()">
+          @for (photo of photos; track photo.src; let i = $index) {
+            <img [src]="photo.src" [alt]="photo.alt" class="carousel-img" [class.active]="i === currentIndex()">
           }
         </div>
       </div>

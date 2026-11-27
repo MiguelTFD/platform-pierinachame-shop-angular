@@ -1,9 +1,9 @@
 import { Component, Input, signal } from '@angular/core';
-import { GrupoPreguntas } from '../../../../core/models';
+import { FaqGroup } from '../../../../core/models';
 import { RevealDirective } from '../../../../shared/reveal.directive';
 import { SectionHeaderComponent } from '../../../../shared/section-header/section-header.component';
 
-/** Preguntas frecuentes: solo una abierta a la vez (antes: activarPreguntas) */
+/** Frequently asked questions accordion (single item open at a time). */
 @Component({
   standalone: true,
   selector: 'app-faq',
@@ -11,18 +11,18 @@ import { SectionHeaderComponent } from '../../../../shared/section-header/sectio
   template: `
     <section class="faq" id="preguntas">
       <div class="container">
-        <app-section-header eyebrow="Ayuda" titulo="Preguntas" destacado="frecuentes"
-                            texto="Respuestas sobre reservas, evaluación y servicios." />
+        <app-section-header eyebrow="Ayuda" title="Preguntas" highlight="frecuentes"
+                            subtitle="Respuestas sobre reservas, evaluación y servicios." />
         <div class="faq-wrap">
-          @for (g of grupos; track g.titulo) {
+          @for (group of groups; track group.title) {
             <div class="faq-group" data-reveal>
-              <span class="eyebrow">{{ g.titulo }}</span>
-              @for (p of g.preguntas; track p.pregunta) {
-                <div class="faq-item" [class.open]="abierta() === p.pregunta">
-                  <button type="button" [attr.aria-expanded]="abierta() === p.pregunta"
-                          (click)="alternar(p.pregunta)">{{ p.pregunta }}</button>
+              <span class="eyebrow">{{ group.title }}</span>
+              @for (item of group.questions; track item.question) {
+                <div class="faq-item" [class.open]="openQuestion() === item.question">
+                  <button type="button" [attr.aria-expanded]="openQuestion() === item.question"
+                          (click)="toggle(item.question)">{{ item.question }}</button>
                   <div class="faq-answer">
-                    <div><p>{{ p.respuesta }}</p></div>
+                    <div><p>{{ item.answer }}</p></div>
                   </div>
                 </div>
               }
@@ -34,11 +34,11 @@ import { SectionHeaderComponent } from '../../../../shared/section-header/sectio
   `
 })
 export class FaqComponent {
-  @Input({ required: true }) grupos: GrupoPreguntas[] = [];
+  @Input({ required: true }) groups: FaqGroup[] = [];
 
-  protected readonly abierta = signal<string | null>(null);
+  protected readonly openQuestion = signal<string | null>(null);
 
-  protected alternar(pregunta: string): void {
-    this.abierta.update((actual) => (actual === pregunta ? null : pregunta));
+  protected toggle(question: string): void {
+    this.openQuestion.update((current) => (current === question ? null : question));
   }
 }

@@ -1,10 +1,10 @@
 import { TestBed } from '@angular/core/testing';
 import { provideRouter, Router, UrlTree } from '@angular/router';
-import { authGuard, invitadaGuard } from './auth.guards';
+import { authGuard, guestGuard } from './auth.guards';
 import { AuthService } from './auth.service';
-import { Cita } from './models';
+import { Appointment } from './models';
 
-describe('AuthService y guards', () => {
+describe('AuthService and guards', () => {
   let auth: AuthService;
   let router: Router;
 
@@ -18,75 +18,80 @@ describe('AuthService y guards', () => {
     router = TestBed.inject(Router);
   });
 
-  it('autentica ignorando mayúsculas/espacios en el correo y persiste según recordar', () => {
-    expect(auth.login('admin@pierinachame.com', 'mal', false)).toBeNull();
+  it('authenticates case-insensitively and persists according to remember flag', () => {
+    expect(auth.login('admin@pierinachame.com', 'wrong', false)).toBeNull();
 
-    const sesion = auth.login('  ADMIN@PIERINACHAME.COM ', 'Admin2026!', true);
-    expect(sesion?.rol).toBe('admin');
+    const session = auth.login('  ADMIN@PIERINACHAME.COM ', 'Admin2026!', true);
+    expect(session?.role).toBe('admin');
     expect(auth.isLogged()).toBeTrue();
-    expect(auth.esAdmin()).toBeTrue();
-    expect(localStorage.getItem('pcSesion.v2')).not.toBeNull();
-    expect(sessionStorage.getItem('pcSesion.v2')).toBeNull();
+    expect(auth.isAdmin()).toBeTrue();
+    expect(localStorage.getItem('pcSession.v3')).not.toBeNull();
+    expect(sessionStorage.getItem('pcSession.v3')).toBeNull();
   });
 
-  it('restringe citas visibles según rol y profesional', () => {
-    const citaManos = {
+  it('restricts visible appointments by role and professional', () => {
+    const handsAppointment: Appointment = {
       id: 'CIT-1',
-      modo: 'Cita para un servicio',
-      nombre: 'Ana',
-      celular: '999888777',
-      servicio: 'Manicure',
-      categoria: 'Manos y pies',
-      profesionalId: 'PRO-1',
-      fecha: '2026-05-05',
-      hora: '10:00',
-      duracion: 60,
-      precio: 60,
-      estado: 'pendiente',
-      pago: null,
-      origen: 'web',
-    } as Cita;
+      mode: 'Cita para un servicio',
+      clientName: 'Ana',
+      phone: '999888777',
+      service: 'Manicure',
+      category: 'Manos y pies',
+      professionalId: 'PRO-1',
+      date: '2026-05-05',
+      time: '10:00',
+      duration: 60,
+      price: 60,
+      status: 'pendiente',
+      payment: null,
+      source: 'web',
+    };
 
-    const citaCabello = { ...citaManos, id: 'CIT-2', categoria: 'Cabello', profesionalId: 'PRO-4' };
+    const hairAppointment: Appointment = {
+      ...handsAppointment,
+      id: 'CIT-2',
+      category: 'Cabello',
+      professionalId: 'PRO-4',
+    };
 
     auth.login('manicurista@pierinachame.com', 'Manicurista2026!', false);
-    expect(auth.esAdmin()).toBeFalse();
-    expect(auth.puedeVer(citaManos)).toBeTrue();
-    expect(auth.puedeVer(citaCabello)).toBeFalse();
+    expect(auth.isAdmin()).toBeFalse();
+    expect(auth.canView(handsAppointment)).toBeTrue();
+    expect(auth.canView(hairAppointment)).toBeFalse();
 
     auth.login('admin@pierinachame.com', 'Admin2026!', false);
-    expect(auth.puedeVer(citaCabello)).toBeTrue();
+    expect(auth.canView(hairAppointment)).toBeTrue();
   });
 
-  it('redirige correctamente con authGuard e invitadaGuard', () => {
-    const sinSesionPanel = TestBed.runInInjectionContext(() => authGuard({} as never, {} as never));
-    expect(sinSesionPanel instanceof UrlTree).toBeTrue();
-    expect(router.serializeUrl(sinSesionPanel as UrlTree)).toBe('/login');
+  it('redirects properly with authGuard and guestGuard', () => {
+    const unauthenticatedPanel = TestBed.runInInjectionContext(() => authGuard({} as never, {} as never));
+    expect(unauthenticatedPanel instanceof UrlTree).toBeTrue();
+    expect(router.serializeUrl(unauthenticatedPanel as UrlTree)).toBe('/login');
 
-    const sinSesionLogin = TestBed.runInInjectionContext(() => invitadaGuard({} as never, {} as never));
-    expect(sinSesionLogin).toBeTrue();
+    const unauthenticatedLogin = TestBed.runInInjectionContext(() => guestGuard({} as never, {} as never));
+    expect(unauthenticatedLogin).toBeTrue();
 
     auth.login('admin@pierinachame.com', 'Admin2026!', false);
 
-    const conSesionPanel = TestBed.runInInjectionContext(() => authGuard({} as never, {} as never));
-    expect(conSesionPanel).toBeTrue();
+    const authenticatedPanel = TestBed.runInInjectionContext(() => authGuard({} as never, {} as never));
+    expect(authenticatedPanel).toBeTrue();
 
-    const conSesionLogin = TestBed.runInInjectionContext(() => invitadaGuard({} as never, {} as never));
-    expect(conSesionLogin instanceof UrlTree).toBeTrue();
-    expect(router.serializeUrl(conSesionLogin as UrlTree)).toBe('/panel');
+    const authenticatedLogin = TestBed.runInInjectionContext(() => guestGuard({} as never, {} as never));
+    expect(authenticatedLogin instanceof UrlTree).toBeTrue();
+    expect(router.serializeUrl(authenticatedLogin as UrlTree)).toBe('/panel');
   });
 
-  it('sincroniza la sesión activa cuando la usuaria logueada cambia sus datos', () => {
+  it('syncs the active session when the signed-in user edits their account', () => {
     auth.login('admin@pierinachame.com', 'Admin2026!', true);
-    auth.sincronizarSesion('admin@pierinachame.com', {
+    auth.syncSession('admin@pierinachame.com', {
       email: 'pierina@pierinachame.com',
-      nombre: 'Pierina Chame Studio',
-      rol: 'admin',
-      profesionalId: '',
+      name: 'Pierina Chame Studio',
+      role: 'admin',
+      professionalId: '',
     });
 
-    expect(auth.sesion()?.email).toBe('pierina@pierinachame.com');
-    expect(auth.sesion()?.nombre).toBe('Pierina Chame Studio');
-    expect(JSON.parse(localStorage.getItem('pcSesion.v2') ?? '{}').email).toBe('pierina@pierinachame.com');
+    expect(auth.session()?.email).toBe('pierina@pierinachame.com');
+    expect(auth.session()?.name).toBe('Pierina Chame Studio');
+    expect(JSON.parse(localStorage.getItem('pcSession.v3') ?? '{}').email).toBe('pierina@pierinachame.com');
   });
 });

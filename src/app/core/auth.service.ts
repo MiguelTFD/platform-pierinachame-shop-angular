@@ -1,88 +1,92 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { Cita, ConfigRol, Sesion } from './models';
-import { ProfesionalesService } from './profesionales.service';
+import { Appointment, RoleConfig, Session } from './models';
+import { ProfessionalsService } from './professionals.service';
 import { StorageService } from './storage.service';
-import { UsuariosService } from './usuarios.service';
-import { ROLES } from '../data/usuarios.data';
+import { UsersService } from './users.service';
+import { ROLES } from '../data/users.data';
 
 @Injectable({ providedIn: 'root' })
 export class AuthService {
-  private readonly CLAVE = 'pcSesion.v2';
+  private readonly SESSION_KEY = 'pcSession.v3';
   private readonly storage = inject(StorageService);
   private readonly router = inject(Router);
-  private readonly usuarios = inject(UsuariosService);
-  private readonly profesionales = inject(ProfesionalesService);
+  private readonly users = inject(UsersService);
+  private readonly professionals = inject(ProfessionalsService);
 
+  readonly session = signal<Session | null>(this.readSession());
 
-  readonly sesion = signal<Sesion | null>(this.leerSesion());
+  readonly isAdmin = computed(() => this.session()?.role === 'admin');
 
-  readonly esAdmin = computed(() => this.sesion()?.rol === 'admin');
-
-  /** Ficha de la profesional que inició sesión (foto, nombre actualizado, categorías) */
-  readonly profesional = computed(() => {
-    const id = this.sesion()?.profesionalId;
-    return id ? this.profesionales.porId(id) ?? null : null;
+  /** Linked professional profile for the signed-in user */
+  readonly professional = computed(() => {
+    const id = this.session()?.professionalId;
+    return id ? this.professionals.getById(id) ?? null : null;
   });
 
-  readonly nombre = computed(() => this.profesional()?.nombre ?? this.sesion()?.nombre ?? '');
+  readonly displayName = computed(() => this.professional()?.name ?? this.session()?.name ?? '');
 
-
-  readonly rol = computed<ConfigRol | null>(() => {
-    const s = this.sesion();
-    if (!s) return null;
-    const base = ROLES[s.rol];
-    return s.rol === 'profesional' ? { ...base, etiqueta: this.profesional()?.especialidad ?? base.etiqueta } : base;
+  readonly roleConfig = computed<RoleConfig | null>(() => {
+    const current = this.session();
+    if (!current) return null;
+    const base = ROLES[current.role];
+    return current.role === 'professional'
+      ? { ...base, label: this.professional()?.specialty ?? base.label }
+      : base;
   });
 
-
-  puedeVer(c: Cita): boolean {
-    const s = this.sesion();
-    if (!s) return false;
-    if (s.rol === 'admin') return true;
-    const mias = this.profesional()?.categorias ?? [];
-    return c.profesionalId === s.profesionalId || (!!c.categoria && mias.includes(c.categoria));
+  canView(appointment: Appointment): boolean {
+    const current = this.session();
+    if (!current) return false;
+    if (current.role === 'admin') return true;
+    const myCategories = this.professional()?.categories ?? [];
+    return appointment.professionalId === current.professionalId
+      || (!!appointment.category && myCategories.includes(appointment.category));
   }
 
- 
-  login(email: string, clave: string, recordar: boolean): Sesion | null {
-    const u = this.usuarios.buscar(email);
-    if (!u || u.clave !== clave) return null;
+  login(email: string, password: string, remember: boolean): Session | null {
+    const user = this.users.findByEmail(email);
+    if (!user || user.password !== password) return null;
 
-    const sesion: Sesion = { email: u.email, nombre: u.nombre, rol: u.rol, profesionalId: u.profesionalId };
+    const session: Session = {
+      email: user.email,
+      name: user.name,
+      role: user.role,
+      professionalId: user.professionalId,
+    };
 
-    this.storage.guardar(this.CLAVE, sesion, recordar ? 'local' : 'session');
-    this.storage.borrar(this.CLAVE, recordar ? 'session' : 'local');
-    this.sesion.set(sesion);
-    return sesion;
+    this.storage.save(this.SESSION_KEY, session, remember ? 'local' : 'session');
+    this.storage.remove(this.SESSION_KEY, remember ? 'session' : 'local');
+    this.session.set(session);
+    return session;
   }
 
-  
   isLogged(): boolean {
-    if (!this.sesion()) this.sesion.set(this.leerSesion());
-    return this.sesion() !== null;
+    if (!this.session()) this.session.set(this.readSession());
+    return this.session() !== null;
   }
 
-  salir(): void {
-    this.storage.borrar(this.CLAVE, 'session');
-    this.storage.borrar(this.CLAVE, 'local');
-    this.sesion.set(null);
+  logout(): void {
+    this.storage.remove(this.SESSION_KEY, 'session');
+    this.storage.remove(this.SESSION_KEY, 'local');
+    this.session.set(null);
     this.router.navigateByUrl('/login');
   }
 
-  /** Mantiene la sesión activa sincronizada si la usuaria logueada edita su propia cuenta. */
-  sincronizarSesion(emailAnterior: string, sesionNueva: Sesion): void {
-    const actual = this.sesion();
-    if (!actual || actual.email !== emailAnterior.trim().toLowerCase()) return;
+  /** Keeps the active session synchronized if the signed-in user edits their own account. */
+  syncSession(previousEmail: string, nextSession: Session): void {
+    const current = this.session();
+    if (!current || current.email !== previousEmail.trim().toLowerCase()) return;
 
-    const limpia: Sesion = { ...sesionNueva, email: sesionNueva.email.trim().toLowerCase() };
-    const tipo = this.storage.leer<Sesion>(this.CLAVE, 'local') ? 'local' : 'session';
-    this.storage.guardar(this.CLAVE, limpia, tipo);
-    this.sesion.set(limpia);
+    const clean: Session = { ...nextSession, email: nextSession.email.trim().toLowerCase() };
+    const kind = this.storage.read<Session>(this.SESSION_KEY, 'local') ? 'local' : 'session';
+    this.storage.save(this.SESSION_KEY, clean, kind);
+    this.session.set(clean);
   }
 
-  private leerSesion(): Sesion | null {
-    const s = this.storage.leer<Sesion>(this.CLAVE, 'session') ?? this.storage.leer<Sesion>(this.CLAVE, 'local');
-    return s && ROLES[s.rol] ? s : null;
+  private readSession(): Session | null {
+    const stored = this.storage.read<Session>(this.SESSION_KEY, 'session')
+      ?? this.storage.read<Session>(this.SESSION_KEY, 'local');
+    return stored && ROLES[stored.role] ? stored : null;
   }
 }

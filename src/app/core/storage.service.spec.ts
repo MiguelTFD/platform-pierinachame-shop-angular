@@ -8,34 +8,34 @@ describe('StorageService', () => {
     sessionStorage.clear();
   });
 
-  it('guarda, lee y borra valores en localStorage y sessionStorage', () => {
+  it('saves, reads, and removes values in localStorage and sessionStorage', () => {
     const service = TestBed.inject(StorageService);
 
-    service.guardar('test.local', { a: 1 }, 'local');
-    service.guardar('test.session', ['x', 'y'], 'session');
+    service.save('test.local', { a: 1 }, 'local');
+    service.save('test.session', ['x', 'y'], 'session');
 
-    expect(service.leer<{ a: number }>('test.local', 'local')).toEqual({ a: 1 });
-    expect(service.leer<string[]>('test.session', 'session')).toEqual(['x', 'y']);
+    expect(service.read<{ a: number }>('test.local', 'local')).toEqual({ a: 1 });
+    expect(service.read<string[]>('test.session', 'session')).toEqual(['x', 'y']);
 
-    service.borrar('test.local', 'local');
-    expect(service.leer('test.local', 'local')).toBeNull();
+    service.remove('test.local', 'local');
+    expect(service.read('test.local', 'local')).toBeNull();
   });
 
-  it('devuelve null si el JSON almacenado está corrupto', () => {
+  it('returns null when stored JSON is corrupted', () => {
     const service = TestBed.inject(StorageService);
-    localStorage.setItem('test.corrupt', '{no-es-json');
+    localStorage.setItem('test.corrupt', '{not-json');
 
-    expect(service.leer('test.corrupt')).toBeNull();
+    expect(service.read('test.corrupt')).toBeNull();
   });
 
-  it('no falla ni lee storage cuando corre en SSR (server)', () => {
+  it('does not access browser storage during SSR', () => {
     TestBed.configureTestingModule({
       providers: [{ provide: PLATFORM_ID, useValue: 'server' }],
     });
     const service = TestBed.inject(StorageService);
 
-    service.guardar('test.ssr', { ok: true });
-    expect(service.leer('test.ssr')).toBeNull();
+    service.save('test.ssr', { ok: true });
+    expect(service.read('test.ssr')).toBeNull();
     expect(localStorage.getItem('test.ssr')).toBeNull();
   });
 });

@@ -1,42 +1,44 @@
 import { Component, DestroyRef, ElementRef, NgZone, afterNextRender, inject, signal, viewChild } from '@angular/core';
-import { FOTOS_HERO } from '../../../../data/sitio.data';
+import { HERO_PHOTOS } from '../../../../data/site.data';
 
-/** Portada con el carrusel de fotos (antes: activarCarruselHero) */
+const SLIDE_INTERVAL_MS = 3500;
+
+/** Hero cover with auto-rotating photo carousel. */
 @Component({
   standalone: true,
   selector: 'app-hero',
   templateUrl: './hero.component.html'
 })
 export class HeroComponent {
-  protected readonly fotos = FOTOS_HERO;
-  protected readonly actual = signal(0);
-  protected readonly avatares = ['AM', 'CR', 'VL', 'KS'];
+  protected readonly photos = HERO_PHOTOS;
+  protected readonly currentIndex = signal(0);
+  protected readonly avatars = ['AM', 'CR', 'VL', 'KS'];
 
-  private readonly arco = viewChild.required<ElementRef<HTMLElement>>('arco');
+  private readonly arch = viewChild.required<ElementRef<HTMLElement>>('arch');
 
   constructor() {
-    const zona = inject(NgZone);
+    const zone = inject(NgZone);
     const destroyRef = inject(DestroyRef);
 
     afterNextRender(() => {
-      // fuera de la "zona" de Angular para no frenar el arranque de la app
-      zona.runOutsideAngular(() => {
-        // cambia de foto cada 3.5 segundos
-        const timer = setInterval(() => this.actual.update((i) => (i + 1) % this.fotos.length), 3500);
+      zone.runOutsideAngular(() => {
+        const timer = setInterval(
+          () => this.currentIndex.update((index) => (index + 1) % this.photos.length),
+          SLIDE_INTERVAL_MS,
+        );
 
-        // el arco se inclina un poco siguiendo al mouse
-        const inclinar = (e: PointerEvent) => {
+        const tiltArch = (event: PointerEvent) => {
           if (scrollY > innerHeight) return;
-          const giroY = (e.clientX / innerWidth - 0.5) * 10;
-          const giroX = (e.clientY / innerHeight - 0.5) * -8;
-          this.arco().nativeElement.style.transform = `rotateY(${giroY}deg) rotateX(${giroX}deg)`;
+          const rotateY = (event.clientX / innerWidth - 0.5) * 10;
+          const rotateX = (event.clientY / innerHeight - 0.5) * -8;
+          this.arch().nativeElement.style.transform = `rotateY(${rotateY}deg) rotateX(${rotateX}deg)`;
         };
-        const conMouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
-        if (conMouse) addEventListener('pointermove', inclinar);
+        const hasFinePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+        if (hasFinePointer) addEventListener('pointermove', tiltArch);
 
         destroyRef.onDestroy(() => {
           clearInterval(timer);
-          removeEventListener('pointermove', inclinar);
+          removeEventListener('pointermove', tiltArch);
         });
       });
     });

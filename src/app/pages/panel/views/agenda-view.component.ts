@@ -1,49 +1,51 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { CitasService } from '../../../core/citas.service';
-import { HORARIOS, MINUTO_APERTURA, PASO_MINUTOS, fechaLarga, horaAMPM, hoyISO, minutos, sumarDias } from '../../../core/fechas';
-import { Cita } from '../../../core/models';
-import { ProfesionalesService } from '../../../core/profesionales.service';
-import { leerValorEvento } from '../../../core/validadores';
+import { AppointmentsService } from '../../../core/appointments.service';
+import {
+  OPENING_MINUTE, SLOT_STEP_MINUTES, TIME_SLOTS, addDays, formatTimeAMPM, longDate, toMinutes, todayISO,
+} from '../../../core/dates';
+import { Appointment } from '../../../core/models';
+import { ProfessionalsService } from '../../../core/professionals.service';
+import { readEventValue } from '../../../core/validators';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
-import { CitaDrawerComponent } from '../drawers/cita-drawer.component';
+import { AppointmentDrawerComponent } from '../drawers/appointment-drawer.component';
 
-const ALTO_FILA = 34;
+const ROW_HEIGHT_PX = 34;
 
-/** Agenda del día: una columna por profesional y las citas como bloques */
+/** Daily agenda grid: one column per active professional with appointment blocks. */
 @Component({
   standalone: true,
   selector: 'app-agenda-view',
-  imports: [AvatarComponent, CitaDrawerComponent],
+  imports: [AvatarComponent, AppointmentDrawerComponent],
   template: `
     <div class="bar">
       <div class="dia-nav">
-        <button class="icon-btn" type="button" aria-label="Día anterior" (click)="mover(-1)"><i class="fa-solid fa-chevron-left"></i></button>
-        <input class="campo" type="date" [value]="fecha()" (change)="elegir($event)" aria-label="Fecha">
-        <button class="icon-btn" type="button" aria-label="Día siguiente" (click)="mover(1)"><i class="fa-solid fa-chevron-right"></i></button>
-        <button class="btn-sm btn-ghost" type="button" (click)="fecha.set(hoy)">Hoy</button>
-        <p>{{ fechaLarga(fecha()) }} · {{ delDia().length }} citas</p>
+        <button class="icon-btn" type="button" aria-label="Día anterior" (click)="shiftDay(-1)"><i class="fa-solid fa-chevron-left"></i></button>
+        <input class="campo" type="date" [value]="selectedDate()" (change)="onDateChange($event)" aria-label="Fecha">
+        <button class="icon-btn" type="button" aria-label="Día siguiente" (click)="shiftDay(1)"><i class="fa-solid fa-chevron-right"></i></button>
+        <button class="btn-sm btn-ghost" type="button" (click)="selectedDate.set(today)">Hoy</button>
+        <p>{{ longDate(selectedDate()) }} · {{ dayAppointments().length }} citas</p>
       </div>
-      <button class="btn-sm" type="button" (click)="abrir(null)"><i class="fa-solid fa-plus"></i> Nueva cita</button>
+      <button class="btn-sm" type="button" (click)="openDrawer(null)"><i class="fa-solid fa-plus"></i> Nueva cita</button>
     </div>
 
-    <div class="agenda" [style.--cols]="profesionales.activas().length">
+    <div class="agenda" [style.--cols]="professionals.activeItems().length">
       <div class="agenda-head">
         <span></span>
-        @for (p of profesionales.activas(); track p.id) {
-          <div class="agenda-pro"><app-avatar [nombre]="p.nombre" [foto]="p.foto" [tamano]="32" /><b>{{ p.nombre }}</b></div>
+        @for (pro of professionals.activeItems(); track pro.id) {
+          <div class="agenda-pro"><app-avatar [name]="pro.name" [photo]="pro.photo" [size]="32" /><b>{{ pro.name }}</b></div>
         }
       </div>
-      <div class="agenda-body" [style.height.px]="horarios.length * alto">
+      <div class="agenda-body" [style.height.px]="timeSlots.length * rowHeight">
         <div class="agenda-horas">
-          @for (h of horarios; track h) { <span [style.height.px]="alto">{{ h.endsWith(':00') ? horaAMPM(h) : '' }}</span> }
+          @for (slot of timeSlots; track slot) { <span [style.height.px]="rowHeight">{{ slot.endsWith(':00') ? formatTimeAMPM(slot) : '' }}</span> }
         </div>
-        @for (p of profesionales.activas(); track p.id) {
-          <div class="agenda-col" [style.background-size]="'100% ' + alto + 'px'">
-            @for (c of citasPorPro().get(p.id) ?? []; track c.id) {
-              <button type="button" [class]="'agenda-cita estado-' + c.estado"
-                      [style.top.px]="top(c)" [style.height.px]="altoBloque(c)" (click)="abrir(c)">
-                <b>{{ horaAMPM(c.hora) }} · {{ c.servicio }}</b>
-                <span>{{ c.nombre }}</span>
+        @for (pro of professionals.activeItems(); track pro.id) {
+          <div class="agenda-col" [style.background-size]="'100% ' + rowHeight + 'px'">
+            @for (appointment of appointmentsByPro().get(pro.id) ?? []; track appointment.id) {
+              <button type="button" [class]="'agenda-cita estado-' + appointment.status"
+                      [style.top.px]="topOffset(appointment)" [style.height.px]="blockHeight(appointment)" (click)="openDrawer(appointment)">
+                <b>{{ formatTimeAMPM(appointment.time) }} · {{ appointment.service }}</b>
+                <span>{{ appointment.clientName }}</span>
               </button>
             }
           </div>
@@ -52,55 +54,55 @@ const ALTO_FILA = 34;
     </div>
     <p class="mini">Haz clic en una cita para editarla o cambiar su estado.</p>
 
-    <app-cita-drawer [abierto]="abierto()" [cita]="seleccionada()" [fechaInicial]="fecha()" (cerrar)="abierto.set(false)" />
+    <app-appointment-drawer [open]="drawerOpen()" [appointment]="selectedAppointment()" [initialDate]="selectedDate()" (close)="drawerOpen.set(false)" />
   `
 })
 export class AgendaViewComponent {
-  protected readonly profesionales = inject(ProfesionalesService);
-  private readonly citas = inject(CitasService);
+  protected readonly professionals = inject(ProfessionalsService);
+  private readonly appointments = inject(AppointmentsService);
 
-  protected readonly hoy = hoyISO();
-  protected readonly horarios = HORARIOS;
-  protected readonly alto = ALTO_FILA;
-  protected readonly fechaLarga = fechaLarga;
-  protected readonly horaAMPM = horaAMPM;
+  protected readonly today = todayISO();
+  protected readonly timeSlots = TIME_SLOTS;
+  protected readonly rowHeight = ROW_HEIGHT_PX;
+  protected readonly longDate = longDate;
+  protected readonly formatTimeAMPM = formatTimeAMPM;
 
-  protected readonly fecha = signal(this.hoy);
-  protected readonly abierto = signal(false);
-  protected readonly seleccionada = signal<Cita | null>(null);
+  protected readonly selectedDate = signal(this.today);
+  protected readonly drawerOpen = signal(false);
+  protected readonly selectedAppointment = signal<Appointment | null>(null);
 
-  protected readonly delDia = computed(() =>
-    this.citas.lista().filter((c) => c.fecha === this.fecha() && c.estado !== 'cancelada'));
+  protected readonly dayAppointments = computed(() =>
+    this.appointments.items().filter((item) => item.date === this.selectedDate() && item.status !== 'cancelada'));
 
-  protected readonly citasPorPro = computed(() => {
-    const mapa = new Map<string, Cita[]>();
-    for (const c of this.delDia()) {
-      const lista = mapa.get(c.profesionalId) ?? [];
-      lista.push(c);
-      mapa.set(c.profesionalId, lista);
+  protected readonly appointmentsByPro = computed(() => {
+    const map = new Map<string, Appointment[]>();
+    for (const item of this.dayAppointments()) {
+      const list = map.get(item.professionalId) ?? [];
+      list.push(item);
+      map.set(item.professionalId, list);
     }
-    return mapa;
+    return map;
   });
 
-  protected top(c: Cita): number {
-    return ((minutos(c.hora) - MINUTO_APERTURA) / PASO_MINUTOS) * ALTO_FILA + 1;
+  protected topOffset(appointment: Appointment): number {
+    return ((toMinutes(appointment.time) - OPENING_MINUTE) / SLOT_STEP_MINUTES) * ROW_HEIGHT_PX + 1;
   }
 
-  protected altoBloque(c: Cita): number {
-    return (ALTO_FILA * c.duracion) / PASO_MINUTOS - 3;
+  protected blockHeight(appointment: Appointment): number {
+    return (ROW_HEIGHT_PX * appointment.duration) / SLOT_STEP_MINUTES - 3;
   }
 
-  protected mover(dias: number): void {
-    this.fecha.update((f) => sumarDias(f, dias));
+  protected shiftDay(delta: number): void {
+    this.selectedDate.update((date) => addDays(date, delta));
   }
 
-  protected elegir(e: Event): void {
-    const v = leerValorEvento(e);
-    if (v) this.fecha.set(v);
+  protected onDateChange(event: Event): void {
+    const value = readEventValue(event);
+    if (value) this.selectedDate.set(value);
   }
 
-  protected abrir(c: Cita | null): void {
-    this.seleccionada.set(c);
-    this.abierto.set(true);
+  protected openDrawer(appointment: Appointment | null): void {
+    this.selectedAppointment.set(appointment);
+    this.drawerOpen.set(true);
   }
 }

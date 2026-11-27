@@ -4,9 +4,9 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 
-const PAUSA_VALIDACION_MS = 650;
+const VALIDATION_DELAY_MS = 650;
 
-/** Inicio de sesión (antes: login.html + js/login.js) */
+/** Login screen. */
 @Component({
   standalone: true,
   selector: 'app-login',
@@ -20,72 +20,72 @@ export class LoginComponent {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly destroyRef = inject(DestroyRef);
 
-  protected readonly anio = new Date().getFullYear();
+  protected readonly year = new Date().getFullYear();
 
   protected readonly form = this.fb.group({
     email: ['', [Validators.required, Validators.pattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)]],
-    clave: ['', Validators.required],
-    recordar: [false]
+    password: ['', Validators.required],
+    remember: [false]
   });
 
-  protected readonly verClave = signal(false);
-  protected readonly mostrarAyuda = signal(false);
-  protected readonly enviado = signal(false);
-  protected readonly cargando = signal(false);
-  protected readonly entrando = signal(false);
-  protected readonly errorGeneral = signal('');
+  protected readonly showPassword = signal(false);
+  protected readonly showHelp = signal(false);
+  protected readonly submitted = signal(false);
+  protected readonly loading = signal(false);
+  protected readonly entering = signal(false);
+  protected readonly generalError = signal('');
 
-  private readonly inputEmail = viewChild.required<ElementRef<HTMLInputElement>>('inputEmail');
-  private readonly inputClave = viewChild.required<ElementRef<HTMLInputElement>>('inputClave');
-  private temporizador?: ReturnType<typeof setTimeout>;
+  private readonly emailInput = viewChild.required<ElementRef<HTMLInputElement>>('emailInput');
+  private readonly passwordInput = viewChild.required<ElementRef<HTMLInputElement>>('passwordInput');
+  private timerId?: ReturnType<typeof setTimeout>;
 
   constructor() {
     this.form.valueChanges
       .pipe(takeUntilDestroyed(this.destroyRef))
-      .subscribe(() => this.errorGeneral.set(''));
+      .subscribe(() => this.generalError.set(''));
 
-    this.destroyRef.onDestroy(() => clearTimeout(this.temporizador));
+    this.destroyRef.onDestroy(() => clearTimeout(this.timerId));
   }
 
-  protected errorEmail(): string {
-    const c = this.form.controls.email;
-    if (!this.enviado() || !c.errors) return '';
-    return c.errors['required'] ? 'Escribe tu correo.' : 'Revisa el correo: falta el @ o el dominio.';
+  protected emailError(): string {
+    const control = this.form.controls.email;
+    if (!this.submitted() || !control.errors) return '';
+    return control.errors['required'] ? 'Escribe tu correo.' : 'Revisa el correo: falta el @ o el dominio.';
   }
 
-  protected errorClave(): string {
-    const c = this.form.controls.clave;
-    return this.enviado() && c.errors ? 'Escribe tu contraseña.' : '';
+  protected passwordError(): string {
+    const control = this.form.controls.password;
+    return this.submitted() && control.errors ? 'Escribe tu contraseña.' : '';
   }
 
-  protected alternarClave(): void {
-    this.verClave.update((v) => !v);
-    this.inputClave().nativeElement.focus();
+  protected togglePassword(): void {
+    this.showPassword.update((visible) => !visible);
+    this.passwordInput().nativeElement.focus();
   }
 
-  protected ingresar(): void {
-    this.enviado.set(true);
-    this.errorGeneral.set('');
+  protected submit(): void {
+    this.submitted.set(true);
+    this.generalError.set('');
 
     if (this.form.invalid) {
-      (this.form.controls.email.invalid ? this.inputEmail() : this.inputClave()).nativeElement.focus();
+      (this.form.controls.email.invalid ? this.emailInput() : this.passwordInput()).nativeElement.focus();
       return;
     }
 
-    const { email, clave, recordar } = this.form.getRawValue();
-    this.cargando.set(true);
+    const { email, password, remember } = this.form.getRawValue();
+    this.loading.set(true);
 
-    clearTimeout(this.temporizador);
-    this.temporizador = setTimeout(() => {
-      const sesion = this.auth.login(email, clave, recordar);
-      if (!sesion) {
-        this.cargando.set(false);
-        this.errorGeneral.set('El correo o la contraseña no coinciden. Revísalos e inténtalo de nuevo.');
-        this.inputClave().nativeElement.select();
+    clearTimeout(this.timerId);
+    this.timerId = setTimeout(() => {
+      const session = this.auth.login(email, password, remember);
+      if (!session) {
+        this.loading.set(false);
+        this.generalError.set('El correo o la contraseña no coinciden. Revísalos e inténtalo de nuevo.');
+        this.passwordInput().nativeElement.select();
         return;
       }
-      this.entrando.set(true);
+      this.entering.set(true);
       this.router.navigateByUrl('/panel');
-    }, PAUSA_VALIDACION_MS);
+    }, VALIDATION_DELAY_MS);
   }
 }

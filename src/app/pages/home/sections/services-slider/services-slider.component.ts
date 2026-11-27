@@ -1,16 +1,16 @@
 import { Component, DestroyRef, ElementRef, Input, OnInit, inject, signal, viewChild, viewChildren } from '@angular/core';
-import { CategoriaServicio } from '../../../../core/models';
+import { ServiceCategory } from '../../../../core/models';
 import { RevealDirective } from '../../../../shared/reveal.directive';
 import { SectionHeaderComponent } from '../../../../shared/section-header/section-header.component';
 
-const LIMITE_OCULTO = 3;
-const PAUSA_PASO_MS = 170;
-const UMBRAL_ARRASTRE_PX = 8;
-const UMBRAL_CAMBIO_PX = 45;
+const HIDDEN_OFFSET_LIMIT = 3;
+const STEP_DELAY_MS = 170;
+const DRAG_THRESHOLD_PX = 8;
+const SWIPE_THRESHOLD_PX = 45;
 
 /**
- * Carrusel 3D de categorías.
- * Cada tarjeta tiene una posición: 0 = al centro, -1/1 = a los lados, ±3 = escondida.
+ * 3D service categories carousel.
+ * Each card holds a relative offset: 0 = center, -1/1 = sides, ±3 = hidden.
  */
 @Component({
   standalone: true,
@@ -19,121 +19,119 @@ const UMBRAL_CAMBIO_PX = 45;
   templateUrl: './services-slider.component.html'
 })
 export class ServicesSliderComponent implements OnInit {
-  @Input({ required: true }) categorias: CategoriaServicio[] = [];
+  @Input({ required: true }) categories: ServiceCategory[] = [];
 
-  protected readonly pos = signal<number[]>([]);
-  protected readonly activo = signal(0);
-  protected readonly arrastrando = signal(false);
+  protected readonly positions = signal<number[]>([]);
+  protected readonly activeIndex = signal(0);
+  protected readonly isDragging = signal(false);
 
   private readonly viewport = viewChild.required<ElementRef<HTMLElement>>('viewport');
-  private readonly tarjetas = viewChildren<ElementRef<HTMLElement>>('tarjeta');
+  private readonly cards = viewChildren<ElementRef<HTMLElement>>('card');
 
-  private cadena?: ReturnType<typeof setTimeout>;
-  private inicioX: number | null = null;
-  private arrastro = false;
+  private stepTimer?: ReturnType<typeof setTimeout>;
+  private pointerStartX: number | null = null;
+  private didDrag = false;
 
   constructor() {
-    inject(DestroyRef).onDestroy(() => clearTimeout(this.cadena));
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.stepTimer));
   }
 
   ngOnInit(): void {
-    const n = this.categorias.length;
-    this.pos.set(this.categorias.map((_, i) => (i > n / 2 ? i - n : i)));
+    const count = this.categories.length;
+    this.positions.set(this.categories.map((_, index) => (index > count / 2 ? index - count : index)));
   }
 
-  protected oculta(i: number): boolean {
-    return Math.abs(this.pos()[i]) >= LIMITE_OCULTO;
+  protected isHidden(index: number): boolean {
+    return Math.abs(this.positions()[index]) >= HIDDEN_OFFSET_LIMIT;
   }
 
-  /** Mueve todo el carrusel un lugar (dir = 1 adelante, -1 atrás) */
-  private paso(dir: number): void {
-    const pos = [...this.pos()];
-    const entra = dir > 0 ? LIMITE_OCULTO : -LIMITE_OCULTO;
-    const aMover: number[] = [];
+  private step(direction: number): void {
+    const nextPositions = [...this.positions()];
+    const entryEdge = direction > 0 ? HIDDEN_OFFSET_LIMIT : -HIDDEN_OFFSET_LIMIT;
+    const toTeleport: number[] = [];
 
-    pos.forEach((p, i) => {
-      if (Math.abs(p) >= LIMITE_OCULTO && p !== entra) {
-        pos[i] = entra;
-        aMover.push(i);
+    nextPositions.forEach((pos, index) => {
+      if (Math.abs(pos) >= HIDDEN_OFFSET_LIMIT && pos !== entryEdge) {
+        nextPositions[index] = entryEdge;
+        toTeleport.push(index);
       }
     });
-    if (aMover.length) {
-      const els = this.tarjetas();
-      aMover.forEach((i) => {
-        const el = els[i].nativeElement;
+    if (toTeleport.length) {
+      const elements = this.cards();
+      toTeleport.forEach((index) => {
+        const el = elements[index].nativeElement;
         el.classList.add('no-move');
-        el.style.setProperty('--d', String(entra));
-        el.style.setProperty('--ad', String(LIMITE_OCULTO));
+        el.style.setProperty('--d', String(entryEdge));
+        el.style.setProperty('--ad', String(HIDDEN_OFFSET_LIMIT));
       });
       void this.viewport().nativeElement.offsetWidth;
-      aMover.forEach((i) => els[i].nativeElement.classList.remove('no-move'));
+      toTeleport.forEach((index) => elements[index].nativeElement.classList.remove('no-move'));
     }
 
-    const n = pos.length;
-    this.pos.set(pos.map((p) => p - dir));
-    this.activo.update((a) => (a + dir + n) % n);
+    const count = nextPositions.length;
+    this.positions.set(nextPositions.map((pos) => pos - direction));
+    this.activeIndex.update((current) => (current + direction + count) % count);
   }
 
-  /** Va hasta la tarjeta "destino" por el camino más corto, paso a paso */
-  protected irA(destino: number): void {
-    clearTimeout(this.cadena);
-    const n = this.categorias.length;
-    const adelante = (destino - this.activo() + n) % n;
-    const atras = n - adelante;
-    const dir = adelante <= atras ? 1 : -1;
-    let pasos = Math.min(adelante, atras);
+  protected goTo(targetIndex: number): void {
+    clearTimeout(this.stepTimer);
+    const count = this.categories.length;
+    const forward = (targetIndex - this.activeIndex() + count) % count;
+    const backward = count - forward;
+    const direction = forward <= backward ? 1 : -1;
+    let remaining = Math.min(forward, backward);
 
-    const siguiente = () => {
-      if (pasos-- <= 0) return;
-      this.paso(dir);
-      this.cadena = setTimeout(siguiente, PAUSA_PASO_MS);
+    const next = () => {
+      if (remaining-- <= 0) return;
+      this.step(direction);
+      this.stepTimer = setTimeout(next, STEP_DELAY_MS);
     };
-    siguiente();
+    next();
   }
 
-  protected mover(dir: number): void {
-    const n = this.categorias.length;
-    this.irA((this.activo() + dir + n) % n);
+  protected move(direction: number): void {
+    const count = this.categories.length;
+    this.goTo((this.activeIndex() + direction + count) % count);
   }
 
-  protected teclado(e: KeyboardEvent): void {
-    if (e.key === 'ArrowRight') { e.preventDefault(); this.mover(1); }
-    if (e.key === 'ArrowLeft') { e.preventDefault(); this.mover(-1); }
+  protected onKeydown(event: KeyboardEvent): void {
+    if (event.key === 'ArrowRight') { event.preventDefault(); this.move(1); }
+    if (event.key === 'ArrowLeft') { event.preventDefault(); this.move(-1); }
   }
 
-  protected bajar(e: PointerEvent): void {
-    this.inicioX = e.clientX;
-    this.arrastro = false;
+  protected onPointerDown(event: PointerEvent): void {
+    this.pointerStartX = event.clientX;
+    this.didDrag = false;
   }
 
-  protected arrastrar(e: PointerEvent): void {
-    if (this.inicioX === null) return;
-    if (Math.abs(e.clientX - this.inicioX) > UMBRAL_ARRASTRE_PX) {
-      this.arrastro = true;
-      this.arrastrando.set(true);
+  protected onPointerMove(event: PointerEvent): void {
+    if (this.pointerStartX === null) return;
+    if (Math.abs(event.clientX - this.pointerStartX) > DRAG_THRESHOLD_PX) {
+      this.didDrag = true;
+      this.isDragging.set(true);
     }
   }
 
-  protected soltar(e: PointerEvent): void {
-    if (this.inicioX === null) return;
-    const dx = e.clientX - this.inicioX;
-    this.inicioX = null;
-    this.arrastrando.set(false);
-    if (Math.abs(dx) > UMBRAL_CAMBIO_PX) this.mover(dx < 0 ? 1 : -1);
+  protected onPointerUp(event: PointerEvent): void {
+    if (this.pointerStartX === null) return;
+    const deltaX = event.clientX - this.pointerStartX;
+    this.pointerStartX = null;
+    this.isDragging.set(false);
+    if (Math.abs(deltaX) > SWIPE_THRESHOLD_PX) this.move(deltaX < 0 ? 1 : -1);
   }
 
-  protected cancelar(): void {
-    this.inicioX = null;
-    this.arrastrando.set(false);
+  protected onPointerCancel(): void {
+    this.pointerStartX = null;
+    this.isDragging.set(false);
   }
 
-  protected salir(e: PointerEvent): void {
-    if (e.pointerType === 'mouse') this.soltar(e);
+  protected onPointerLeave(event: PointerEvent): void {
+    if (event.pointerType === 'mouse') this.onPointerUp(event);
   }
 
-  protected clicTarjeta(i: number): void {
-    if (this.arrastro) { this.arrastro = false; return; }
-    const p = this.pos()[i];
-    if (p !== 0 && Math.abs(p) < LIMITE_OCULTO) this.irA(i);
+  protected onCardClick(index: number): void {
+    if (this.didDrag) { this.didDrag = false; return; }
+    const offset = this.positions()[index];
+    if (offset !== 0 && Math.abs(offset) < HIDDEN_OFFSET_LIMIT) this.goTo(index);
   }
 }

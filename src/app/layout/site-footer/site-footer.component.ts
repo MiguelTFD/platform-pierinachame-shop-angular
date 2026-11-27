@@ -1,9 +1,11 @@
 import { Component } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { enlaceWhatsapp } from '../../core/formato';
-import { CORREO, DIRECCION, HORARIO, MAPS_URL, WHATSAPP, WHATSAPP_TEXTO } from '../../data/sitio.data';
+import { buildWhatsappUrl } from '../../core/format';
+import {
+  MAPS_URL, STUDIO_ADDRESS, STUDIO_EMAIL, STUDIO_HOURS, WHATSAPP_DISPLAY, WHATSAPP_NUMBER,
+} from '../../data/site.data';
 
-/** Footer reutilizable: se escribe una vez y lo usan todas las páginas */
+/** Reusable public site footer. */
 @Component({
   standalone: true,
   selector: 'app-site-footer',
@@ -20,35 +22,35 @@ import { CORREO, DIRECCION, HORARIO, MAPS_URL, WHATSAPP, WHATSAPP_TEXTO } from '
           <div>
             <h4>Visítanos</h4>
             <ul>
-              <li><a [href]="mapsUrl" target="_blank" rel="noopener">{{ direccion }} (Ver mapa)</a></li>
+              <li><a [href]="mapsUrl" target="_blank" rel="noopener">{{ address }} (Ver mapa)</a></li>
               <li>Junín, Perú</li>
             </ul>
           </div>
           <div>
             <h4>Horario</h4>
             <ul>
-              <li>{{ horario }}</li>
+              <li>{{ hours }}</li>
             </ul>
           </div>
           <div>
             <h4>Escríbenos</h4>
             <ul>
-              <li><a [href]="whatsappUrl" target="_blank" rel="noopener">WhatsApp: {{ whatsappTexto }}</a></li>
-              <li><a [href]="'mailto:' + correo">{{ correo }}</a></li>
+              <li><a [href]="whatsappUrl" target="_blank" rel="noopener">WhatsApp: {{ whatsappDisplay }}</a></li>
+              <li><a [href]="'mailto:' + email">{{ email }}</a></li>
             </ul>
           </div>
         </div>
-        <p class="copyright">© {{ anio }} Pierina Chame Studio · Todos los derechos reservados</p>
+        <p class="copyright">© {{ year }} Pierina Chame Studio · Todos los derechos reservados</p>
       </div>
     </footer>
   `
 })
 export class SiteFooterComponent {
   protected readonly mapsUrl = MAPS_URL;
-  protected readonly direccion = DIRECCION;
-  protected readonly horario = HORARIO;
-  protected readonly whatsappUrl = enlaceWhatsapp(WHATSAPP);
-  protected readonly whatsappTexto = WHATSAPP_TEXTO;
-  protected readonly correo = CORREO;
-  protected readonly anio = new Date().getFullYear();
+  protected readonly address = STUDIO_ADDRESS;
+  protected readonly hours = STUDIO_HOURS;
+  protected readonly whatsappUrl = buildWhatsappUrl(WHATSAPP_NUMBER);
+  protected readonly whatsappDisplay = WHATSAPP_DISPLAY;
+  protected readonly email = STUDIO_EMAIL;
+  protected readonly year = new Date().getFullYear();
 }

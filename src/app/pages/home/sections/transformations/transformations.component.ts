@@ -1,10 +1,10 @@
 import { Component, Input } from '@angular/core';
-import { Transformacion } from '../../../../core/models';
+import { Transformation } from '../../../../core/models';
 import { BeforeAfterComponent } from '../../../../shared/before-after/before-after.component';
 import { RevealDirective } from '../../../../shared/reveal.directive';
 import { SectionHeaderComponent } from '../../../../shared/section-header/section-header.component';
 
-/** Galería de antes/después: reutiliza <app-before-after> 6 veces */
+/** Before/after transformations gallery. */
 @Component({
   standalone: true,
   selector: 'app-transformations',
@@ -12,13 +12,13 @@ import { SectionHeaderComponent } from '../../../../shared/section-header/sectio
   template: `
     <section id="transformaciones">
       <div class="container">
-        <app-section-header eyebrow="Resultados reales" titulo="Nuestras" destacado="transformaciones"
-                            texto="Desliza para comparar el antes y el después." />
+        <app-section-header eyebrow="Resultados reales" title="Nuestras" highlight="transformaciones"
+                            subtitle="Desliza para comparar el antes y el después." />
         <div class="grid-3">
-          @for (t of items; track t.titulo; let i = $index) {
+          @for (item of items; track item.title; let i = $index) {
             <app-before-after data-reveal [style.--delay]="(i % 3) * 0.1 + 's'"
-                              [titulo]="t.titulo" [descripcion]="t.descripcion"
-                              [antes]="t.antes" [despues]="t.despues" />
+                              [title]="item.title" [description]="item.description"
+                              [before]="item.before" [after]="item.after" />
           }
         </div>
       </div>
@@ -26,5 +26,5 @@ import { SectionHeaderComponent } from '../../../../shared/section-header/sectio
   `
 })
 export class TransformationsComponent {
-  @Input({ required: true }) items: Transformacion[] = [];
+  @Input({ required: true }) items: Transformation[] = [];
 }

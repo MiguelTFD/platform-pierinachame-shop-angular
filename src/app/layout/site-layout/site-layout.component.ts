@@ -1,52 +1,47 @@
 import { Component, DestroyRef, ElementRef, afterNextRender, inject, viewChild } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
 
-/**
- * Marco de la web pública (inicio, contacto, confirmación).
- * Pone la barra de progreso y la luz del cursor UNA sola vez,
- * y dentro de <router-outlet> se muestra la página que toca.
- */
+/** Public website shell providing scroll progress bar and cursor glow once. */
 @Component({
   standalone: true,
   selector: 'app-site-layout',
   imports: [RouterOutlet],
   host: { class: 'site' },
   template: `
-    <div id="progress-bar" #barra></div>
-    <div id="cursor-glow" #luz></div>
+    <div id="progress-bar" #progressBar></div>
+    <div id="cursor-glow" #cursorGlow></div>
     <router-outlet />
   `
 })
 export class SiteLayoutComponent {
-  private readonly barra = viewChild.required<ElementRef<HTMLElement>>('barra');
-  private readonly luz = viewChild.required<ElementRef<HTMLElement>>('luz');
+  private readonly progressBar = viewChild.required<ElementRef<HTMLElement>>('progressBar');
+  private readonly cursorGlow = viewChild.required<ElementRef<HTMLElement>>('cursorGlow');
 
   constructor() {
     const destroyRef = inject(DestroyRef);
 
     afterNextRender(() => {
-      const barra = this.barra().nativeElement;
-      const luz = this.luz().nativeElement;
+      const bar = this.progressBar().nativeElement;
+      const glow = this.cursorGlow().nativeElement;
 
-      const pintarBarra = () => {
-        const total = document.documentElement.scrollHeight - innerHeight;
-        barra.style.transform = `scaleX(${total > 0 ? scrollY / total : 0})`;
+      const updateProgressBar = () => {
+        const scrollable = document.documentElement.scrollHeight - innerHeight;
+        bar.style.transform = `scaleX(${scrollable > 0 ? scrollY / scrollable : 0})`;
       };
-      const moverLuz = (e: PointerEvent) => {
-        luz.style.left = e.clientX + 'px';
-        luz.style.top = e.clientY + 'px';
+      const moveCursorGlow = (event: PointerEvent) => {
+        glow.style.left = event.clientX + 'px';
+        glow.style.top = event.clientY + 'px';
       };
 
-      addEventListener('scroll', pintarBarra, { passive: true });
-      pintarBarra();
+      addEventListener('scroll', updateProgressBar, { passive: true });
+      updateProgressBar();
 
-      const conMouse = matchMedia('(hover: hover) and (pointer: fine)').matches;
-      if (conMouse) addEventListener('pointermove', moverLuz);
+      const hasFinePointer = matchMedia('(hover: hover) and (pointer: fine)').matches;
+      if (hasFinePointer) addEventListener('pointermove', moveCursorGlow);
 
-      // al salir de la web (ir al login), quitamos los listeners
       destroyRef.onDestroy(() => {
-        removeEventListener('scroll', pintarBarra);
-        removeEventListener('pointermove', moverLuz);
+        removeEventListener('scroll', updateProgressBar);
+        removeEventListener('pointermove', moveCursorGlow);
       });
     });
   }

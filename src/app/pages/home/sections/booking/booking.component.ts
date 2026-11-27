@@ -1,36 +1,35 @@
 import { Component, computed, effect, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { CitasService } from '../../../../core/citas.service';
+import { AppointmentsService } from '../../../../core/appointments.service';
 import {
-  HORARIOS, MINUTO_CIERRE, deISO, fechaLarga, hora12SinSufijo, horaAMPM, horaActual, hoyISO, minutos,
-  nombreDia, nombreMes, proximosDiasAbiertos,
-} from '../../../../core/fechas';
-import { ModoCita, Profesional, SERVICIO_ASESORIA } from '../../../../core/models';
-import { ProfesionalesService } from '../../../../core/profesionales.service';
-import { ServiciosService } from '../../../../core/servicios.service';
+  CLOSING_MINUTE, TIME_SLOTS, currentTime, dayName, formatTimeAMPM, fromISO, longDate,
+  monthName, nextOpenDays, time12HourCompact, toMinutes, todayISO,
+} from '../../../../core/dates';
+import { BookingMode, CONSULTATION_SERVICE, Professional } from '../../../../core/models';
+import { ProfessionalsService } from '../../../../core/professionals.service';
+import { ServicesService } from '../../../../core/services.service';
 import {
-  PATRON_CELULAR, PATRON_NOMBRE, leerValorEvento, noSoloEspacios, validarCelular,
-} from '../../../../core/validadores';
-import { DIRECCION, HORARIO, MAPS_URL } from '../../../../data/sitio.data';
+  NAME_PATTERN, PHONE_PATTERN, mobilePhoneValidator, notBlankValidator, readEventValue,
+} from '../../../../core/validators';
+import { MAPS_URL, STUDIO_ADDRESS, STUDIO_HOURS } from '../../../../data/site.data';
 import { RevealDirective } from '../../../../shared/reveal.directive';
 
-type EstadoAsiento = 'libre' | 'ocupado' | 'pasado';
+type SlotStatus = 'free' | 'occupied' | 'past';
 
-interface Asiento {
-  hora: string;
-  texto: string;
-  estado: EstadoAsiento;
+interface TimeSlotItem {
+  time: string;
+  label: string;
+  status: SlotStatus;
 }
 
-const DIAS_VISIBLES = 12;
-const DURACION_ASESORIA_MIN = 60;
+const VISIBLE_DAYS_COUNT = 12;
+const DEFAULT_CONSULTATION_DURATION_MIN = 60;
 
 /**
- * Formulario de reserva con horario "tipo cine":
- * 1) día  2) horario (los ocupados salen bloqueados).
- * La clienta NO elige especialista: la cita se reparte sola y de forma justa
- * entre las trabajadoras de esa categoría que estén libres.
+ * Cinema-style booking form:
+ * 1) day  2) available time slot (occupied slots are disabled).
+ * Specialists are assigned automatically and fairly across available staff.
  */
 @Component({
   standalone: true,
@@ -41,156 +40,166 @@ const DURACION_ASESORIA_MIN = 60;
 })
 export class BookingComponent {
   private readonly fb = inject(NonNullableFormBuilder);
-  private readonly citas = inject(CitasService);
-  private readonly profesionales = inject(ProfesionalesService);
-  private readonly serviciosSrv = inject(ServiciosService);
+  private readonly appointments = inject(AppointmentsService);
+  private readonly professionals = inject(ProfessionalsService);
+  private readonly servicesService = inject(ServicesService);
   private readonly router = inject(Router);
 
   protected readonly mapsUrl = MAPS_URL;
-  protected readonly direccion = DIRECCION;
-  protected readonly horario = HORARIO;
-  protected readonly asesoria = SERVICIO_ASESORIA;
-  protected readonly dias = proximosDiasAbiertos(DIAS_VISIBLES);
+  protected readonly address = STUDIO_ADDRESS;
+  protected readonly hours = STUDIO_HOURS;
+  protected readonly consultationService = CONSULTATION_SERVICE;
+  protected readonly days = nextOpenDays(VISIBLE_DAYS_COUNT);
 
-  protected readonly modo = signal<ModoCita>('Cita para un servicio');
-  protected readonly servicio = signal(SERVICIO_ASESORIA);
-  protected readonly dia = signal(this.dias[0]);
-  protected readonly hora = signal('');
-  protected readonly enviado = signal(false);
-  protected readonly errorReserva = signal('');
+  protected readonly mode = signal<BookingMode>('Cita para un servicio');
+  protected readonly selectedService = signal(CONSULTATION_SERVICE);
+  protected readonly selectedDay = signal(this.days[0]);
+  protected readonly selectedTime = signal('');
+  protected readonly submitted = signal(false);
+  protected readonly bookingError = signal('');
 
   protected readonly form = this.fb.group({
-    nombre: ['', [Validators.required, noSoloEspacios, Validators.pattern(PATRON_NOMBRE)]],
-    celular: ['', [Validators.required, Validators.pattern(PATRON_CELULAR), validarCelular]]
+    name: ['', [Validators.required, notBlankValidator, Validators.pattern(NAME_PATTERN)]],
+    phone: ['', [Validators.required, Validators.pattern(PHONE_PATTERN), mobilePhoneValidator]]
   });
 
-  protected readonly grupos = computed(() => {
-    const mapa = new Map<string, string[]>();
-    this.serviciosSrv.activos().forEach((s) => mapa.set(s.cat, [...(mapa.get(s.cat) ?? []), s.nombre]));
-    return [...mapa.entries()].map(([categoria, servicios]) => ({ categoria, servicios }));
+  protected readonly serviceGroups = computed(() => {
+    const grouped = new Map<string, string[]>();
+    this.servicesService.activeItems().forEach((service) =>
+      grouped.set(service.category, [...(grouped.get(service.category) ?? []), service.name]));
+    return [...grouped.entries()].map(([category, services]) => ({ category, services }));
   });
 
-  private readonly servicioElegido = computed(() => this.serviciosSrv.porNombre(this.servicio()));
-  protected readonly duracion = computed(() => this.servicioElegido()?.dur ?? DURACION_ASESORIA_MIN);
+  private readonly chosenServiceItem = computed(() => this.servicesService.findByName(this.selectedService()));
+  protected readonly duration = computed(() => this.chosenServiceItem()?.duration ?? DEFAULT_CONSULTATION_DURATION_MIN);
 
-  protected readonly candidatas = computed<Profesional[]>(() =>
-    this.profesionales.deCategoria(this.servicioElegido()?.cat ?? ''));
+  protected readonly candidates = computed<Professional[]>(() =>
+    this.professionals.byCategory(this.chosenServiceItem()?.category ?? ''));
 
-  protected readonly franjas = computed(() => {
-    const dia = this.dia();
-    const dur = this.duracion();
-    const ahora = dia === hoyISO() ? horaActual() : '';
-    const candidatas = this.candidatas();
-    this.citas.lista();
+  protected readonly timePeriods = computed(() => {
+    const day = this.selectedDay();
+    const duration = this.duration();
+    const now = day === todayISO() ? currentTime() : '';
+    const candidates = this.candidates();
+    this.appointments.items();
 
-    const asientos: Asiento[] = HORARIOS.map((hora) => {
-      let estado: EstadoAsiento = 'libre';
-      if (ahora && hora <= ahora) estado = 'pasado';
-      else if (minutos(hora) + dur > MINUTO_CIERRE || !this.citas.hayLibre(candidatas, dia, hora, dur)) estado = 'ocupado';
-      return { hora, texto: hora12SinSufijo(hora), estado };
+    const slots: TimeSlotItem[] = TIME_SLOTS.map((time) => {
+      let status: SlotStatus = 'free';
+      if (now && time <= now) status = 'past';
+      else if (toMinutes(time) + duration > CLOSING_MINUTE || !this.appointments.hasAvailable(candidates, day, time, duration)) {
+        status = 'occupied';
+      }
+      return { time, label: time12HourCompact(time), status };
     });
 
     return [
-      { nombre: 'Mañana', asientos: asientos.filter((a) => a.hora < '12:00') },
-      { nombre: 'Tarde', asientos: asientos.filter((a) => a.hora >= '12:00' && a.hora < '18:00') },
-      { nombre: 'Noche', asientos: asientos.filter((a) => a.hora >= '18:00') }
+      { label: 'Mañana', slots: slots.filter((slot) => slot.time < '12:00') },
+      { label: 'Tarde', slots: slots.filter((slot) => slot.time >= '12:00' && slot.time < '18:00') },
+      { label: 'Noche', slots: slots.filter((slot) => slot.time >= '18:00') }
     ];
   });
 
-  protected readonly hayLibres = computed(() => this.franjas().some((f) => f.asientos.some((a) => a.estado === 'libre')));
+  protected readonly hasAvailableSlots = computed(() =>
+    this.timePeriods().some((period) => period.slots.some((slot) => slot.status === 'free')));
 
-  protected readonly resumen = computed(() => {
-    if (!this.hora()) return '';
-    const etiqueta = this.servicio() === SERVICIO_ASESORIA ? 'Asesoría' : this.servicio();
-    return `${etiqueta} · ${fechaLarga(this.dia())} · ${horaAMPM(this.hora())}`;
+  protected readonly summary = computed(() => {
+    if (!this.selectedTime()) return '';
+    const label = this.selectedService() === CONSULTATION_SERVICE ? 'Asesoría' : this.selectedService();
+    return `${label} · ${longDate(this.selectedDay())} · ${formatTimeAMPM(this.selectedTime())}`;
   });
 
-  protected readonly nombreDia = nombreDia;
-  protected readonly nombreMes = nombreMes;
+  protected readonly dayName = dayName;
+  protected readonly monthName = monthName;
 
   constructor() {
     effect(() => {
-      const h = this.hora();
-      if (!h) return;
-      const sigueLibre = this.franjas().some((f) => f.asientos.some((a) => a.hora === h && a.estado === 'libre'));
-      if (!sigueLibre) this.hora.set('');
+      const time = this.selectedTime();
+      if (!time) return;
+      const stillFree = this.timePeriods().some((period) =>
+        period.slots.some((slot) => slot.time === time && slot.status === 'free'));
+      if (!stillFree) this.selectedTime.set('');
     });
   }
 
-  protected numeroDia(iso: string): number {
-    return deISO(iso).getDate();
+  protected dayNumber(iso: string): number {
+    return fromISO(iso).getDate();
   }
 
-  protected elegirServicio(e: Event): void {
-    this.servicio.set(leerValorEvento(e));
+  protected selectService(event: Event): void {
+    this.selectedService.set(readEventValue(event));
   }
 
-  protected elegirDia(iso: string): void {
-    this.dia.set(iso);
+  protected selectDay(iso: string): void {
+    this.selectedDay.set(iso);
   }
 
-  protected elegirHora(a: Asiento): void {
-    if (a.estado === 'libre') this.hora.set(a.hora);
+  protected selectSlot(slot: TimeSlotItem): void {
+    if (slot.status === 'free') this.selectedTime.set(slot.time);
   }
 
-  protected limpiarNombre(e: Event): void {
-    const valor = leerValorEvento(e);
-    const limpio = valor.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ\s]/g, '');
-    if (limpio !== valor) this.form.controls.nombre.setValue(limpio);
+  protected sanitizeName(event: Event): void {
+    const value = readEventValue(event);
+    const clean = value.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ\s]/g, '');
+    if (clean !== value) this.form.controls.name.setValue(clean);
   }
 
-  protected limpiarCelular(e: Event): void {
-    const valor = leerValorEvento(e);
-    const limpio = valor.replace(/[^0-9]/g, '').slice(0, 9);
-    if (limpio !== valor) this.form.controls.celular.setValue(limpio);
+  protected sanitizePhone(event: Event): void {
+    const value = readEventValue(event);
+    const clean = value.replace(/[^0-9]/g, '').slice(0, 9);
+    if (clean !== value) this.form.controls.phone.setValue(clean);
   }
 
-  protected error(campo: 'nombre' | 'celular'): string {
-    const c = this.form.controls[campo];
-    if (!c.errors || !(c.touched || this.enviado())) return '';
-    if (c.errors['required'] || c.errors['soloEspacios']) {
-      return campo === 'nombre' ? 'Escribe tu nombre.' : 'Escribe tu WhatsApp.';
+  protected fieldError(field: 'name' | 'phone'): string {
+    const control = this.form.controls[field];
+    if (!control.errors || !(control.touched || this.submitted())) return '';
+    if (control.errors['required'] || control.errors['blank']) {
+      return field === 'name' ? 'Escribe tu nombre.' : 'Escribe tu WhatsApp.';
     }
-    if (c.errors['pattern']) {
-      return campo === 'nombre' ? 'Solo se permiten letras.' : 'Debe tener exactamente 9 números.';
+    if (control.errors['pattern']) {
+      return field === 'name' ? 'Solo se permiten letras.' : 'Debe tener exactamente 9 números.';
     }
-    return c.errors['celular'] ?? '';
+    return control.errors['phone'] ?? '';
   }
 
-  protected enviar(): void {
-    this.enviado.set(true);
-    this.errorReserva.set('');
-    if (this.form.invalid || !this.hora()) {
+  protected submit(): void {
+    this.submitted.set(true);
+    this.bookingError.set('');
+    if (this.form.invalid || !this.selectedTime()) {
       this.form.markAllAsTouched();
       return;
     }
 
-    const dur = this.duracion();
-    const prof = this.citas.asignarJusta(this.candidatas(), this.dia(), this.hora(), dur);
-    if (!prof) {
-      this.errorReserva.set('Ese horario acaba de ocuparse. Elige otro, por favor.');
-      this.hora.set('');
+    const duration = this.duration();
+    const professional = this.appointments.assignFairly(
+      this.candidates(),
+      this.selectedDay(),
+      this.selectedTime(),
+      duration,
+    );
+    if (!professional) {
+      this.bookingError.set('Ese horario acaba de ocuparse. Elige otro, por favor.');
+      this.selectedTime.set('');
       return;
     }
 
-    const v = this.form.getRawValue();
-    const s = this.servicioElegido();
-    const cita = this.citas.crear({
-      modo: this.modo(),
-      nombre: v.nombre.trim(),
-      celular: v.celular,
-      servicio: this.servicio(),
-      categoria: s?.cat ?? '',
-      profesionalId: prof.id,
-      fecha: this.dia(),
-      hora: this.hora(),
-      duracion: dur,
-      precio: s?.precio ?? 0,
-      estado: 'pendiente',
-      pago: null,
-      origen: 'web'
+    const values = this.form.getRawValue();
+    const serviceItem = this.chosenServiceItem();
+    const appointment = this.appointments.create({
+      mode: this.mode(),
+      clientName: values.name.trim(),
+      phone: values.phone,
+      service: this.selectedService(),
+      category: serviceItem?.category ?? '',
+      professionalId: professional.id,
+      date: this.selectedDay(),
+      time: this.selectedTime(),
+      duration,
+      price: serviceItem?.price ?? 0,
+      status: 'pendiente',
+      payment: null,
+      source: 'web'
     });
-    this.citas.recordarUltima(cita.id);
+    this.appointments.rememberLast(appointment.id);
     this.router.navigateByUrl('/confirmacion');
   }
 }

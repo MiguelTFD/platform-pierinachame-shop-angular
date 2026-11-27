@@ -2,7 +2,7 @@ import { inject } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { AuthService } from './auth.service';
 
-/** Protege /panel: si NO iniciaste sesión, te manda a /login */
+/** Protects /panel: redirects unauthenticated users to /login */
 export const authGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
 
@@ -13,8 +13,8 @@ export const authGuard: CanActivateFn = () => {
   return true;
 };
 
-/** Protege /login: si YA iniciaste sesión, no tiene sentido ver el login, te manda al panel */
-export const invitadaGuard: CanActivateFn = () => {
+/** Protects /login: redirects authenticated users directly to /panel */
+export const guestGuard: CanActivateFn = () => {
   const auth = inject(AuthService);
 
   if (auth.isLogged() === true) {

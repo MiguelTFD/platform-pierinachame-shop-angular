@@ -1,11 +1,7 @@
 import { Component, Input } from '@angular/core';
 import { RevealDirective } from '../reveal.directive';
 
-/**
- * Encabezado de sección reutilizable.
- *   <app-section-header eyebrow="Catálogo" titulo="Nuestros" destacado="servicios"
- *                       texto="Desliza para ver cada categoría." />
- */
+/** Reusable section header. */
 @Component({
   standalone: true,
   selector: 'app-section-header',
@@ -13,16 +9,16 @@ import { RevealDirective } from '../reveal.directive';
   template: `
     <div class="section-header" data-reveal>
       <span class="eyebrow">{{ eyebrow }}</span>
-      <h2>{{ titulo }} <em>{{ destacado }}</em></h2>
-      @if (texto) {
-        <p>{{ texto }}</p>
+      <h2>{{ title }} <em>{{ highlight }}</em></h2>
+      @if (subtitle) {
+        <p>{{ subtitle }}</p>
       }
     </div>
   `
 })
 export class SectionHeaderComponent {
   @Input({ required: true }) eyebrow!: string;
-  @Input({ required: true }) titulo!: string;
-  @Input() destacado = '';
-  @Input() texto = '';
+  @Input({ required: true }) title!: string;
+  @Input() highlight = '';
+  @Input() subtitle = '';
 }

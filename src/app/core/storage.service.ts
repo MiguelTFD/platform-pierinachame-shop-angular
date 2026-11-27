@@ -1,36 +1,37 @@
-import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 import { isPlatformBrowser } from '@angular/common';
+import { Injectable, PLATFORM_ID, inject } from '@angular/core';
 
+export type StorageKind = 'local' | 'session';
 
 @Injectable({ providedIn: 'root' })
 export class StorageService {
-  private readonly enNavegador = isPlatformBrowser(inject(PLATFORM_ID));
+  private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
 
-  leer<T>(clave: string, tipo: 'local' | 'session' = 'local'): T | null {
-    if (!this.enNavegador) return null;
+  read<T>(key: string, kind: StorageKind = 'local'): T | null {
+    if (!this.isBrowser) return null;
     try {
-      const raw = this.almacen(tipo).getItem(clave);
+      const raw = this.getStore(kind).getItem(key);
       return raw ? (JSON.parse(raw) as T) : null;
     } catch {
       return null;
     }
   }
 
-  guardar(clave: string, valor: unknown, tipo: 'local' | 'session' = 'local'): void {
-    if (!this.enNavegador) return;
+  save(key: string, value: unknown, kind: StorageKind = 'local'): void {
+    if (!this.isBrowser) return;
     try {
-      this.almacen(tipo).setItem(clave, JSON.stringify(valor));
-    } catch { /* navegador sin almacenamiento */ }
+      this.getStore(kind).setItem(key, JSON.stringify(value));
+    } catch { /* browser storage unavailable */ }
   }
 
-  borrar(clave: string, tipo: 'local' | 'session' = 'local'): void {
-    if (!this.enNavegador) return;
+  remove(key: string, kind: StorageKind = 'local'): void {
+    if (!this.isBrowser) return;
     try {
-      this.almacen(tipo).removeItem(clave);
-    } catch { /* nada */ }
+      this.getStore(kind).removeItem(key);
+    } catch { /* ignore */ }
   }
 
-  private almacen(tipo: 'local' | 'session'): Storage {
-    return tipo === 'local' ? localStorage : sessionStorage;
+  private getStore(kind: StorageKind): Storage {
+    return kind === 'local' ? localStorage : sessionStorage;
   }
 }
