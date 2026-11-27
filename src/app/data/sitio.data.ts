@@ -47,9 +47,6 @@ export const CATEGORIAS: CategoriaServicio[] = [
     servicios: ['Tratamientos faciales', 'Maquillaje profesional', 'Looks para eventos'] }
 ];
 
-/* Lista plana de servicios para el <select> del formulario */
-export const TODOS_LOS_SERVICIOS: string[] = CATEGORIAS.flatMap((c) => c.servicios);
-
 export const PASOS: string[] = [
   'Solicitas tu cita o evaluación.',
   'Recepción confirma fecha y hora.',

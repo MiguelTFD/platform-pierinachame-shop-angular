@@ -1,22 +1,20 @@
-import { Injectable, inject } from '@angular/core';
+import { Injectable } from '@angular/core';
 import { Coleccion } from './coleccion';
 import { HORA_CIERRE, deMinutos, deISO, estaAbierto, fechaLarga, horaAMPM, hoyISO, minutos, sumarDias } from './fechas';
-import { Cita, EstadoCita, MetodoPago, Profesional, Servicio } from './models';
-import { ServiciosService } from './servicios.service';
+import { Cita, EstadoCita, MetodoPago, Profesional } from './models';
 import { CLIENTAS_DEMO, PROFESIONALES_BASE, SERVICIOS_BASE } from '../data/usuarios.data';
 import { WHATSAPP } from '../data/sitio.data';
 
 @Injectable({ providedIn: 'root' })
 export class CitasService extends Coleccion<Cita> {
   private readonly CLAVE_ULTIMA = 'pcUltimaCita';
-  private readonly servicios = inject(ServiciosService);
 
   constructor() {
     super();
     this.iniciar('pcCitas.v1', generarCitasDemo());
   }
 
-  nuevoId(): string {
+  private siguienteId(): string {
     return this.siguienteCodigo('CIT', 4);
   }
 
@@ -64,7 +62,7 @@ export class CitasService extends Coleccion<Cita> {
   /* ---------- acciones ---------- */
 
   crear(datos: Omit<Cita, 'id'>): Cita {
-    const cita: Cita = { id: this.nuevoId(), ...datos };
+    const cita: Cita = { id: this.siguienteId(), ...datos };
     this.agregar(cita);
     return cita;
   }
@@ -100,10 +98,6 @@ export class CitasService extends Coleccion<Cita> {
   enlaceClienta(c: Cita): string {
     const mensaje = `Hola ${c.nombre.split(' ')[0]} 🤍, te escribimos de Pierina Chame Studio para confirmar tu cita de *${c.servicio}* el *${fechaLarga(c.fecha)}* a las *${horaAMPM(c.hora)}*.`;
     return `https://wa.me/51${c.celular}?text=${encodeURIComponent(mensaje)}`;
-  }
-
-  servicioDe(c: Cita): Servicio | undefined {
-    return this.servicios.porNombre(c.servicio);
   }
 }
 

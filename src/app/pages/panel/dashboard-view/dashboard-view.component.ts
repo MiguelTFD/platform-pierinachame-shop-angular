@@ -43,7 +43,7 @@ import { AvatarComponent } from '../../../shared/avatar/avatar.component';
             <b>{{ c.servicio }}</b>
             <span>{{ c.nombre }} · {{ c.categoria || 'Asesoría' }} · {{ asignada(c) }} · {{ c.duracion }} min</span>
           </div>
-          <span class="estado" [class]="'estado estado-' + c.estado">{{ c.estado }}</span>
+          <span [class]="'estado estado-' + c.estado">{{ c.estado }}</span>
         </div>
       } @empty {
         <p class="mini">No hay citas para hoy.</p>

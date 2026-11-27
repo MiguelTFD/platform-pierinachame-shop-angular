@@ -28,7 +28,7 @@ export abstract class Coleccion<T extends { id: string }> {
     }
   }
 
-  protected alSincronizar(_anterior: T[], _nueva: T[]): void { /* nada por defecto uwuuu */ }
+  protected alSincronizar(_anterior: T[], _nueva: T[]): void { /* gancho opcional para subclases */ }
 
   porId(id: string): T | undefined {
     return this.lista().find((x) => x.id === id);

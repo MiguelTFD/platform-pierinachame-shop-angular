@@ -20,7 +20,7 @@ export const PROFESIONALES_BASE: Profesional[] = [
     categorias: ['Cabello', 'Rostro y maquillaje'], foto: '', celular: '900000004', activo: true }
 ];
 
-/* ---------- usuarias para entrar al panel uwu ---------- */
+/* ---------- usuarias para entrar al panel ---------- */
 export const USUARIOS_BASE: Usuario[] = [
   { email: 'admin@pierinachame.com', clave: 'Admin2026!', nombre: 'Pierina Chame', rol: 'admin', profesionalId: '' },
   { email: 'manicurista@pierinachame.com', clave: 'Manicurista2026!', nombre: 'Rosa Medina', rol: 'profesional', profesionalId: 'PRO-1' },
