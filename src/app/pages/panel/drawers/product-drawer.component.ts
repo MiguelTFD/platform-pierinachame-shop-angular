@@ -1,82 +1,84 @@
-import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject } from '@angular/core';
+import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { CategoriesService } from '../../../core/categories.service';
-import { Product } from '../../../core/models';
+import { getApiErrorMessage } from '../../../core/api-error';
 import { ProductsService } from '../../../core/products.service';
 import { notBlankValidator } from '../../../core/validators';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
 
-/** Create or edit an inventory product. */
+/** Create a retail catalog product via POST /api/v1/catalog/products. */
 @Component({
   standalone: true,
   selector: 'app-product-drawer',
   imports: [ReactiveFormsModule, DrawerComponent],
   template: `
-    <app-drawer [open]="open" [title]="product ? 'Editar producto' : 'Nuevo producto'" formId="product-form" (close)="close.emit()">
+    <app-drawer [open]="open" title="Nuevo producto" formId="product-form" (close)="close.emit()">
       <form id="product-form" ngNativeValidate [formGroup]="form" (ngSubmit)="save()">
-        <div class="f"><label for="d-name">Nombre</label><input id="d-name" formControlName="name" required maxlength="60"></div>
+        <div class="f"><label for="d-name">Nombre</label><input id="d-name" formControlName="name" required maxlength="80"></div>
+        <div class="f"><label for="d-desc">Descripción base</label><textarea id="d-desc" formControlName="baseDescription" maxlength="250"></textarea></div>
         <div class="row2">
-          <div class="f"><label for="d-brand">Marca</label><input id="d-brand" formControlName="brand" maxlength="40"></div>
-          <div class="f">
-            <label for="d-category">Categoría</label>
-            <select id="d-category" formControlName="category" required>
-              <option value="">Elige</option>
-              @for (category of categories.items(); track category) { <option [value]="category">{{ category }}</option> }
-            </select>
-          </div>
+          <div class="f"><label for="d-brandId">ID de marca (brandId)</label><input id="d-brandId" type="number" min="1" formControlName="brandId" required></div>
+          <div class="f"><label for="d-catId">ID de categoría</label><input id="d-catId" type="number" min="1" formControlName="categoryId" required></div>
         </div>
         <div class="row2">
-          <div class="f"><label for="d-price">Precio (S/)</label><input id="d-price" type="number" min="0" formControlName="price" required></div>
-          <div class="f"><label for="d-stock">Stock</label><input id="d-stock" type="number" min="0" formControlName="stock" required></div>
+          <div class="f"><label for="d-sku">Código SKU</label><input id="d-sku" formControlName="skuCode" required maxlength="40" placeholder="Ej. PRD-001"></div>
+          <div class="f"><label for="d-price">Precio (S/)</label><input id="d-price" type="number" min="0" step="0.5" formControlName="price" required></div>
         </div>
-        <div class="f"><label for="d-min-stock">Avisar cuando queden (mínimo)</label><input id="d-min-stock" type="number" min="0" formControlName="minStock" required></div>
+        <div class="f"><label for="d-stock">Stock inicial</label><input id="d-stock" type="number" min="0" formControlName="stockQuantity" required></div>
+        @if (errorMessage()) { <p class="form-aviso">{{ errorMessage() }}</p> }
       </form>
     </app-drawer>
   `
 })
 export class ProductDrawerComponent implements OnChanges {
   @Input() open = false;
-  @Input() product: Product | null = null;
   @Output() close = new EventEmitter<void>();
 
-  protected readonly categories = inject(CategoriesService);
   private readonly products = inject(ProductsService);
+  protected readonly errorMessage = signal('');
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: ['', [Validators.required, notBlankValidator]],
-    brand: [''],
-    category: ['', Validators.required],
+    baseDescription: [''],
+    brandId: [1, [Validators.required, Validators.min(1)]],
+    categoryId: [1, [Validators.required, Validators.min(1)]],
+    skuCode: ['', [Validators.required, notBlankValidator]],
     price: [0, [Validators.required, Validators.min(0)]],
-    stock: [0, [Validators.required, Validators.min(0)]],
-    minStock: [2, [Validators.required, Validators.min(0)]]
+    stockQuantity: [1, [Validators.required, Validators.min(0)]],
   });
 
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes['open'] || !this.open) return;
-    const current = this.product;
+    this.errorMessage.set('');
     this.form.reset({
-      name: current?.name ?? '',
-      brand: current?.brand ?? '',
-      category: current?.category ?? '',
-      price: current?.price ?? 0,
-      stock: current?.stock ?? 0,
-      minStock: current?.minStock ?? 2,
+      name: '',
+      baseDescription: '',
+      brandId: 1,
+      categoryId: 1,
+      skuCode: '',
+      price: 0,
+      stockQuantity: 1,
     });
   }
 
-  protected save(): void {
+  protected async save(): Promise<void> {
     if (this.form.invalid) return;
-    const values = this.form.getRawValue();
-    const payload = {
-      name: values.name.trim(),
-      brand: values.brand.trim(),
-      category: values.category,
-      price: Number(values.price),
-      stock: Number(values.stock),
-      minStock: Number(values.minStock),
-    };
-    if (this.product) this.products.update(this.product.id, payload);
-    else this.products.add({ id: this.products.nextId(), ...payload });
-    this.close.emit();
+    const v = this.form.getRawValue();
+    this.errorMessage.set('');
+    try {
+      await this.products.create({
+        brandId: Number(v.brandId),
+        name: v.name.trim(),
+        baseDescription: v.baseDescription.trim(),
+        categoryIds: [Number(v.categoryId)],
+        skus: [{
+          skuCode: v.skuCode.trim(),
+          price: Number(v.price),
+          stockQuantity: Number(v.stockQuantity),
+        }],
+      });
+      this.close.emit();
+    } catch (error) {
+      this.errorMessage.set(getApiErrorMessage(error, 'No se pudo crear el producto.'));
+    }
   }
 }

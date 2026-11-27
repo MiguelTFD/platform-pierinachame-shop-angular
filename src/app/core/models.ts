@@ -1,3 +1,4 @@
+/* ---------- Public Landing Static Models ---------- */
 export interface ServiceCategory {
   name: string;
   image: string;
@@ -34,82 +35,89 @@ export interface StatItem {
   label: string;
 }
 
-/* ---------- Team ---------- */
-export interface Professional {
-  id: string;
-  name: string;
-  specialty: string;      // e.g. "Manicurista"
-  categories: string[];   // categories handled
-  photo: string;          // base64 image or '' when unset
-  phone: string;
-  active: boolean;
+/* ---------- Pagination Wrapper ---------- */
+export interface PageResponse<T> {
+  content?: T[];
+  items?: T[];
+  data?: T[];
+  totalElements?: number;
+  totalPages?: number;
+  number?: number;
+  size?: number;
 }
 
-/* ---------- Appointments ---------- */
-export const APPOINTMENT_STATUSES = ['pendiente', 'confirmada', 'atendida', 'cancelada'] as const;
-export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
-
-export const PAYMENT_METHODS = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'] as const;
-export type PaymentMethod = (typeof PAYMENT_METHODS)[number];
-
-export const BOOKING_MODES = ['Cita para un servicio', 'Solicitar evaluación'] as const;
-export type BookingMode = (typeof BOOKING_MODES)[number];
-
-export const CONSULTATION_SERVICE = 'Aún no lo sé · quiero asesoría';
-
-export interface Payment {
-  method: PaymentMethod;
-  amount: number;
-  date: string;           // YYYY-MM-DD
+export function extractList<T>(response: T[] | PageResponse<T> | null | undefined): T[] {
+  if (!response) return [];
+  if (Array.isArray(response)) return response;
+  if (Array.isArray(response.content)) return response.content;
+  if (Array.isArray(response.items)) return response.items;
+  if (Array.isArray(response.data)) return response.data;
+  return [];
 }
 
-export interface Appointment {
-  id: string;
-  mode: BookingMode;
-  clientName: string;
-  phone: string;
-  service: string;
-  category: string;
-  professionalId: string;
-  date: string;           // YYYY-MM-DD
-  time: string;           // HH:MM (24h)
-  duration: number;       // minutes
-  price: number;          // S/
-  status: AppointmentStatus;
-  payment: Payment | null;
-  source: 'web' | 'panel';
-}
-
-export type PaidAppointment = Appointment & { payment: Payment };
-
-export function isPaidAppointment(appointment: Appointment): appointment is PaidAppointment {
-  return appointment.payment !== null;
-}
-
-export function isPaymentMethod(value: string): value is PaymentMethod {
-  return (PAYMENT_METHODS as readonly string[]).includes(value);
-}
-
-export function isAppointmentStatus(value: string): value is AppointmentStatus {
-  return (APPOINTMENT_STATUSES as readonly string[]).includes(value);
-}
-
-/* ---------- Panel ---------- */
+/* ---------- Auth & Sessions ---------- */
+export type UserKind = 'staff' | 'client';
 export type Role = 'admin' | 'professional';
 
-export interface User {
+export interface ClientProfile {
+  id: number;
+  firstName: string;
+  lastName: string;
+  address: string;
+  phoneNumber: string;
+  email: string;
+  documentType?: string | null;
+  documentNumber?: string | null;
+  isActive?: boolean;
+  active?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface ClientAuthResponse {
+  accessToken: string;
+  tokenType: string;
+  expiresIn: number;
+  client: ClientProfile;
+}
+
+export interface ClientRegisterRequest {
+  firstName: string;
+  lastName: string;
+  address: string;
+  phoneNumber: string;
   email: string;
   password: string;
-  name: string;
-  role: Role;
-  professionalId: string; // '' if not linked to a professional
+  documentType?: string;
+  documentNumber?: string;
+}
+
+export interface ClientUpdateRequest {
+  firstName: string;
+  lastName: string;
+  address: string;
+  phoneNumber: string;
+  documentType?: string;
+  documentNumber?: string;
+}
+
+export interface KeycloakTokenResponse {
+  access_token: string;
+  expires_in: number;
+  refresh_token?: string;
+  token_type: string;
 }
 
 export interface Session {
+  kind: UserKind;
+  accessToken: string;
+  expiresAt: number; // epoch ms
   email: string;
   name: string;
-  role: Role;
-  professionalId: string;
+  roles: string[]; // e.g. ['ROLE_ADMIN', 'ROLE_STAFF'] | ['ROLE_SPECIALIST', 'ROLE_STAFF'] | ['ROLE_CLIENT']
+  staffRole?: Role;
+  specialistId?: string; // Keycloak UUID for staff
+  clientId?: number;
 }
 
 interface MenuItem {
@@ -128,22 +136,196 @@ export interface RoleConfig {
   groups: MenuGroup[];
 }
 
-export interface ServiceItem {
-  id: string;
-  name: string;
-  category: string;
-  duration: number;
-  price: number;
-  description: string;
-  active: boolean;
+/* ---------- Specialists & Roles (Keycloak + Profiles API) ---------- */
+export interface SpecialistProfile {
+  id: string; // UUID
+  email?: string;
+  firstName: string;
+  lastName: string;
+  phoneNumber?: string;
+  specialty: string;
+  bio?: string;
+  avatarUrl?: string | null;
+  documentType?: string | null;
+  documentNumber?: string | null;
+  isActive?: boolean;
+  active?: boolean;
+  roles?: string[];
 }
 
-export interface Product {
-  id: string;
+export interface CreateSpecialistRequest {
+  email: string;
+  password: string;
+  firstName: string;
+  lastName: string;
+  phoneNumber: string;
+  specialty: string;
+  bio?: string;
+  documentType?: string;
+  documentNumber?: string;
+  roles: string[];
+  isActive: boolean;
+}
+
+export interface UpdateSpecialistRequest {
+  firstName: string;
+  lastName: string;
+  phoneNumber?: string;
+  specialty: string;
+  bio?: string;
+  documentType?: string;
+  documentNumber?: string;
+  isActive: boolean;
+}
+
+export interface UpdateOwnProfileRequest {
+  firstName: string;
+  lastName: string;
+  phoneNumber?: string;
+  specialty?: string;
+  bio?: string;
+}
+
+export interface RoleInfo {
   name: string;
-  brand: string;
+  description?: string;
+}
+
+export function specialistFullName(profile: Pick<SpecialistProfile, 'firstName' | 'lastName'>): string {
+  return `${profile.firstName ?? ''} ${profile.lastName ?? ''}`.trim();
+}
+
+export function isEntityActive(entity: { isActive?: boolean; active?: boolean } | null | undefined): boolean {
+  if (!entity) return false;
+  if (typeof entity.isActive === 'boolean') return entity.isActive;
+  if (typeof entity.active === 'boolean') return entity.active;
+  return true;
+}
+
+/* ---------- Beauty Services ---------- */
+export interface ServiceItem {
+  id: number;
+  name: string;
+  description: string;
   category: string;
+  durationMinutes: number;
   price: number;
-  stock: number;
-  minStock: number;
+  imageUrl?: string | null;
+  isActive?: boolean;
+  active?: boolean;
+}
+
+export interface CreateServiceRequest {
+  name: string;
+  description: string;
+  category: string;
+  durationMinutes: number;
+  price: number;
+  imageUrl?: string;
+}
+
+/* ---------- Live Schedules (Time Slots + STOMP) ---------- */
+export const SLOT_STATUSES = ['AVAILABLE', 'BOOKED', 'BLOCKED'] as const;
+export type SlotStatus = (typeof SLOT_STATUSES)[number];
+
+export interface TimeSlot {
+  id: number;
+  specialistId: string;
+  specialistName: string;
+  slotDate: string;  // YYYY-MM-DD
+  startTime: string; // HH:MM or HH:MM:SS
+  endTime: string;   // HH:MM or HH:MM:SS
+  status: SlotStatus;
+}
+
+export interface CreateSlotInput {
+  slotDate: string;
+  startTime: string;
+  endTime: string;
+}
+
+export type SlotEventType = 'CREATED' | 'BOOKED' | 'RELEASED' | 'BLOCKED' | 'UNBLOCKED';
+
+export interface SlotStatusChangedEvent {
+  slotId: number;
+  specialistId: string;
+  specialistName: string;
+  slotDate: string;
+  startTime: string;
+  endTime: string;
+  status: SlotStatus;
+  eventType: SlotEventType;
+  occurredAt: string;
+}
+
+/* ---------- Appointments & Payments ---------- */
+export const APPOINTMENT_STATUSES = ['PENDING', 'CONFIRMED', 'COMPLETED', 'CANCELLED', 'NO_SHOW'] as const;
+export type AppointmentStatus = (typeof APPOINTMENT_STATUSES)[number];
+
+export const PAYMENT_STATUSES = ['UNPAID', 'PAID', 'REFUNDED'] as const;
+export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
+
+export interface Appointment {
+  id: number;
+  bookingCode: string;
+  status: AppointmentStatus;
+  paymentStatus: PaymentStatus;
+  paidAt: string | null;
+  priceAtBooking: number;
+  notes: string | null;
+  createdAt: string;
+  clientId: number;
+  clientFullName: string;
+  clientAddress: string;
+  clientEmail: string;
+  clientPhone: string;
+  specialistId: string;
+  specialistName: string;
+  specialistSpecialty: string;
+  serviceId: number;
+  serviceName: string;
+  serviceDurationMinutes: number;
+  timeSlotId: number;
+  slotDate: string;  // YYYY-MM-DD
+  startTime: string; // HH:MM:SS
+  endTime: string;   // HH:MM:SS
+}
+
+export interface CreateAppointmentRequest {
+  serviceId: number;
+  timeSlotId: number;
+  notes?: string;
+}
+
+export function isAppointmentStatus(value: string): value is AppointmentStatus {
+  return (APPOINTMENT_STATUSES as readonly string[]).includes(value);
+}
+
+export function isPaymentStatus(value: string): value is PaymentStatus {
+  return (PAYMENT_STATUSES as readonly string[]).includes(value);
+}
+
+/* ---------- Retail Catalog Products ---------- */
+export interface CatalogProduct {
+  id: number;
+  name: string;
+  brandName?: string;
+  brandId?: number;
+  baseDescription?: string;
+  startingPrice?: number;
+  isActive?: boolean;
+  active?: boolean;
+}
+
+export interface CreateCatalogProductRequest {
+  brandId: number;
+  name: string;
+  baseDescription: string;
+  categoryIds: number[];
+  skus: {
+    skuCode: string;
+    price: number;
+    stockQuantity: number;
+    attributes?: Record<string, string>;
+  }[];
 }

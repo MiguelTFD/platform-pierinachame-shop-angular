@@ -1,10 +1,13 @@
 import {
+  appointmentStatusLabel,
   buildPeruWhatsappUrl,
   buildWhatsappUrl,
   calculateCommission,
   compareAppointmentsByDateTime,
   formatCurrency,
   getInitials,
+  normalizeTimeHHMM,
+  paymentStatusLabel,
 } from './format';
 
 describe('format', () => {
@@ -30,16 +33,22 @@ describe('format', () => {
     expect(buildPeruWhatsappUrl('987654321')).toBe('https://wa.me/51987654321');
   });
 
-  it('sorts appointments chronologically by date and time', () => {
+  it('maps API status/payment enums to Spanish display labels and normalizes LocalTime', () => {
+    expect(normalizeTimeHHMM('14:30:00')).toBe('14:30');
+    expect(appointmentStatusLabel('CONFIRMED')).toBe('Confirmada');
+    expect(paymentStatusLabel('PAID')).toBe('Pagado');
+  });
+
+  it('sorts appointments chronologically by slotDate and startTime', () => {
     const list = [
-      { date: '2026-05-06', time: '09:00' },
-      { date: '2026-05-05', time: '15:00' },
-      { date: '2026-05-05', time: '10:30' },
+      { slotDate: '2026-05-06', startTime: '09:00:00' },
+      { slotDate: '2026-05-05', startTime: '15:00:00' },
+      { slotDate: '2026-05-05', startTime: '10:30:00' },
     ];
     expect(list.sort(compareAppointmentsByDateTime)).toEqual([
-      { date: '2026-05-05', time: '10:30' },
-      { date: '2026-05-05', time: '15:00' },
-      { date: '2026-05-06', time: '09:00' },
+      { slotDate: '2026-05-05', startTime: '10:30:00' },
+      { slotDate: '2026-05-05', startTime: '15:00:00' },
+      { slotDate: '2026-05-06', startTime: '09:00:00' },
     ]);
   });
 });

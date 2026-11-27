@@ -1,11 +1,16 @@
 import { isPlatformBrowser } from '@angular/common';
-import { Component, DestroyRef, HostListener, PLATFORM_ID, computed, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, PLATFORM_ID, afterNextRender, computed, inject, signal } from '@angular/core';
 import { Title } from '@angular/platform-browser';
 import { RouterLink } from '@angular/router';
 import { AppointmentsService } from '../../core/appointments.service';
 import { AuthService } from '../../core/auth.service';
 import { formatTimeAMPM, shortDate } from '../../core/dates';
+import { normalizeTimeHHMM } from '../../core/format';
 import { NotificationsService } from '../../core/notifications.service';
+import { ProductsService } from '../../core/products.service';
+import { ProfessionalsService } from '../../core/professionals.service';
+import { SchedulesService } from '../../core/schedules.service';
+import { ServicesService } from '../../core/services.service';
 import { AvatarComponent } from '../../shared/avatar/avatar.component';
 import { DashboardViewComponent } from './dashboard-view/dashboard-view.component';
 import { ServicesViewComponent } from './services-view/services-view.component';
@@ -22,7 +27,7 @@ import { ProfileViewComponent } from './views/profile-view.component';
 import { ReportsViewComponent } from './views/reports-view.component';
 import { UsersViewComponent } from './views/users-view.component';
 
-/** Internal studio panel with role-based navigation and views. */
+/** Internal studio panel with role-based navigation, API hydration, and live STOMP notifications. */
 @Component({
   standalone: true,
   selector: 'app-panel',
@@ -40,6 +45,10 @@ export class PanelComponent {
   protected readonly auth = inject(AuthService);
   private readonly title = inject(Title);
   private readonly appointments = inject(AppointmentsService);
+  private readonly services = inject(ServicesService);
+  protected readonly professionals = inject(ProfessionalsService);
+  private readonly products = inject(ProductsService);
+  private readonly schedules = inject(SchedulesService);
   private readonly isBrowser = isPlatformBrowser(inject(PLATFORM_ID));
   protected readonly notifications = inject(NotificationsService);
 
@@ -56,18 +65,35 @@ export class PanelComponent {
 
   protected readonly viewTitle = computed(() => this.viewLabels().get(this.activeView()) ?? 'Dashboard');
 
+  protected readonly staffAvatarUrl = computed(() =>
+    this.professionals.avatarUrlOf(this.auth.staffProfile()));
+
   constructor() {
     this.navigateTo('dashboard');
 
-    const unsubscribe = this.appointments.onAppointmentsAdded((added) => {
-      added.filter((item) => this.auth.canView(item)).forEach((item) => {
-        this.notifications.show(
-          `Nueva cita: ${item.service}`,
-          `${item.clientName} · ${shortDate(item.date)} · ${formatTimeAMPM(item.time)}`,
-        );
+    const destroyRef = inject(DestroyRef);
+    let unsubscribeStomp: (() => void) | undefined;
+
+    afterNextRender(() => {
+      void this.bootstrapData();
+
+      const specialistId = this.auth.session()?.specialistId;
+      const topic = this.auth.isAdmin() || !specialistId
+        ? '/topic/schedules'
+        : `/topic/schedules/specialist/${specialistId}`;
+
+      unsubscribeStomp = this.schedules.subscribeTopic(topic, (event) => {
+        if (event.eventType === 'BOOKED') {
+          this.notifications.show(
+            'Nueva solicitud de horario',
+            `${event.specialistName} · ${shortDate(event.slotDate)} · ${formatTimeAMPM(normalizeTimeHHMM(event.startTime))}`,
+          );
+          void this.refreshAppointments();
+        }
       });
     });
-    inject(DestroyRef).onDestroy(unsubscribe);
+
+    destroyRef.onDestroy(() => unsubscribeStomp?.());
   }
 
   protected navigateTo(viewId: string): void {
@@ -80,5 +106,34 @@ export class PanelComponent {
   @HostListener('window:keydown.escape')
   closeMenu(): void {
     this.menuOpen.set(false);
+  }
+
+  private async bootstrapData(): Promise<void> {
+    await this.auth.loadMyStaffProfile();
+    const tasks: Promise<unknown>[] = [this.services.loadAll()];
+
+    if (this.auth.isAdmin()) {
+      tasks.push(
+        this.professionals.loadAllStaff(),
+        this.appointments.loadAll(),
+        this.appointments.loadRequests(),
+        this.products.loadAll(),
+      );
+    } else {
+      tasks.push(
+        this.professionals.loadPublicSpecialists(),
+        this.appointments.loadMySpecialistAppointments(),
+      );
+    }
+
+    await Promise.allSettled(tasks);
+  }
+
+  private async refreshAppointments(): Promise<void> {
+    if (this.auth.isAdmin()) {
+      await Promise.allSettled([this.appointments.loadAll(), this.appointments.loadRequests()]);
+    } else {
+      await this.appointments.loadMySpecialistAppointments().catch(() => undefined);
+    }
   }
 }

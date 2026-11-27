@@ -1,16 +1,16 @@
 import { DOCUMENT } from '@angular/common';
 import {
-  Component, DestroyRef, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, viewChild
+  Component, DestroyRef, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal, viewChild,
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { CategoriesService } from '../../../core/categories.service';
-import { ServiceItem } from '../../../core/models';
+import { getApiErrorMessage } from '../../../core/api-error';
+import { ServicesService } from '../../../core/services.service';
 import { notBlankValidator } from '../../../core/validators';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
 
 const FOCUS_DELAY_MS = 120;
 
-/** Side drawer for creating or editing a service. */
+/** Side drawer for creating a beauty service via POST /api/v1/services. */
 @Component({
   standalone: true,
   selector: 'app-service-drawer',
@@ -19,26 +19,26 @@ const FOCUS_DELAY_MS = 120;
 })
 export class ServiceDrawerComponent implements OnChanges {
   @Input() open = false;
-  @Input() service: ServiceItem | null = null;
-  @Input() code = '';
   @Input() initialCategory = '';
 
-  @Output() save = new EventEmitter<Omit<ServiceItem, 'id'>>();
+  @Output() created = new EventEmitter<void>();
   @Output() close = new EventEmitter<void>();
 
-  protected readonly categories = inject(CategoriesService);
+  protected readonly services = inject(ServicesService);
   private readonly document = inject(DOCUMENT);
   private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('nameInput');
   private lastFocusedElement: HTMLElement | null = null;
   private focusTimer?: ReturnType<typeof setTimeout>;
 
+  protected readonly errorMessage = signal('');
+
   protected readonly form = inject(NonNullableFormBuilder).group({
-    name: ['', [Validators.required, notBlankValidator, Validators.maxLength(60)]],
-    category: ['', Validators.required],
-    duration: [60, [Validators.required, Validators.min(5)]],
+    name: ['', [Validators.required, notBlankValidator, Validators.maxLength(80)]],
+    category: ['', [Validators.required, notBlankValidator, Validators.maxLength(60)]],
+    durationMinutes: [60, [Validators.required, Validators.min(5)]],
     price: [0, [Validators.required, Validators.min(0)]],
     description: [''],
-    active: [true]
+    imageUrl: [''],
   });
 
   constructor() {
@@ -48,16 +48,16 @@ export class ServiceDrawerComponent implements OnChanges {
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes['open']) return;
     clearTimeout(this.focusTimer);
+    this.errorMessage.set('');
 
     if (this.open) {
-      const current = this.service;
       this.form.reset({
-        name: current?.name ?? '',
-        category: current?.category ?? this.initialCategory,
-        duration: current?.duration ?? 60,
-        price: current?.price ?? 0,
-        description: current?.description ?? '',
-        active: current?.active ?? true,
+        name: '',
+        category: this.initialCategory,
+        durationMinutes: 60,
+        price: 0,
+        description: '',
+        imageUrl: '',
       });
       this.lastFocusedElement = this.document.activeElement as HTMLElement | null;
       this.focusTimer = setTimeout(() => this.nameInput().nativeElement.focus(), FOCUS_DELAY_MS);
@@ -66,19 +66,26 @@ export class ServiceDrawerComponent implements OnChanges {
     }
   }
 
-  protected submit(): void {
+  protected async submit(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
     const values = this.form.getRawValue();
-    this.save.emit({
-      name: values.name.trim(),
-      category: values.category,
-      duration: Number(values.duration),
-      price: Number(values.price),
-      description: values.description.trim(),
-      active: values.active,
-    });
+    this.errorMessage.set('');
+    try {
+      await this.services.create({
+        name: values.name.trim(),
+        category: values.category.trim(),
+        durationMinutes: Number(values.durationMinutes),
+        price: Number(values.price),
+        description: values.description.trim(),
+        ...(values.imageUrl.trim() ? { imageUrl: values.imageUrl.trim() } : {}),
+      });
+      this.created.emit();
+      this.close.emit();
+    } catch (error) {
+      this.errorMessage.set(getApiErrorMessage(error, 'No se pudo crear el servicio.'));
+    }
   }
 }

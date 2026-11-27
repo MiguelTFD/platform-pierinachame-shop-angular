@@ -1,8 +1,8 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { CategoriesService } from '../../../core/categories.service';
+import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
+import { getApiErrorMessage } from '../../../core/api-error';
 import { formatCurrency } from '../../../core/format';
-import { ServiceItem } from '../../../core/models';
-import { ProfessionalsService } from '../../../core/professionals.service';
+import { ServiceItem, isEntityActive } from '../../../core/models';
+import { NotificationsService } from '../../../core/notifications.service';
 import { ServicesService } from '../../../core/services.service';
 import { ServiceDrawerComponent } from '../service-drawer/service-drawer.component';
 
@@ -14,15 +14,16 @@ import { ServiceDrawerComponent } from '../service-drawer/service-drawer.compone
 })
 export class ServicesViewComponent {
   protected readonly services = inject(ServicesService);
-  private readonly professionals = inject(ProfessionalsService);
-  private readonly categories = inject(CategoriesService);
+  private readonly notifications = inject(NotificationsService);
   protected readonly formatCurrency = formatCurrency;
+  protected readonly isActive = isEntityActive;
 
   protected readonly selectedCategory = signal('');
+  protected readonly drawerOpen = signal(false);
 
   protected readonly filterOptions = computed(() => [
     { value: '', label: 'Todas', count: this.services.items().length },
-    ...this.categories.items().map((category) => ({
+    ...this.services.categories().map((category) => ({
       value: category,
       label: category,
       count: this.services.items().filter((service) => service.category === category).length,
@@ -32,31 +33,16 @@ export class ServicesViewComponent {
   protected readonly filteredServices = computed(() =>
     this.services.items().filter((service) => !this.selectedCategory() || service.category === this.selectedCategory()));
 
-  protected readonly editingState = signal<ServiceItem | 'new' | null>(null);
-
-  protected readonly drawerService = computed<ServiceItem | null>(() => {
-    const state = this.editingState();
-    return state && state !== 'new' ? state : null;
-  });
-
-  protected specialistsFor(category: string): string {
-    return this.professionals.byCategory(category).map((pro) => pro.name.split(' ')[0]).join(', ') || '—';
+  constructor() {
+    afterNextRender(() => void this.services.loadAll().catch(() => undefined));
   }
 
-  protected openDrawer(service: ServiceItem | null): void {
-    this.editingState.set(service ?? 'new');
-  }
-
-  protected save(payload: Omit<ServiceItem, 'id'>): void {
-    const current = this.editingState();
-    if (current && current !== 'new') this.services.update(current.id, payload);
-    else this.services.add({ id: this.services.nextId(), ...payload });
-    this.editingState.set(null);
-  }
-
-  protected remove(service: ServiceItem): void {
-    if (window.confirm(`¿Eliminar "${service.name}"? Esta acción no se puede deshacer.`)) {
-      this.services.remove(service.id);
+  protected async toggleActive(service: ServiceItem): Promise<void> {
+    const next = !isEntityActive(service);
+    try {
+      await this.services.setActive(service.id, next);
+    } catch (error) {
+      this.notifications.show('Error al actualizar servicio', getApiErrorMessage(error));
     }
   }
 }

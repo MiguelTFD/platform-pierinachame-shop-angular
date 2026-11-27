@@ -1,130 +1,229 @@
-import { Injectable } from '@angular/core';
-import { Collection } from './collection';
-import { CLOSING_MINUTE, addDays, formatTimeAMPM, longDate, toMinutes, todayISO } from './dates';
-import { buildPeruWhatsappUrl, buildWhatsappUrl } from './format';
-import { Appointment, AppointmentStatus, PaymentMethod, Professional } from './models';
-import { generateDemoAppointments } from '../data/appointments.demo';
+import { HttpClient, HttpHeaders, HttpParams } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
 import { WHATSAPP_NUMBER } from '../data/site.data';
+import { apiUrl } from './api.config';
+import { formatTimeAMPM, longDate } from './dates';
+import { buildPeruWhatsappUrl, buildWhatsappUrl, normalizeTimeHHMM } from './format';
+import {
+  Appointment,
+  CreateAppointmentRequest,
+  PageResponse,
+  PaymentStatus,
+  extractList,
+} from './models';
+import { StorageService } from './storage.service';
+
+const LAST_BOOKING_CODE_KEY = 'pcLastBookingCode.v1';
+
+export interface AppointmentsQuery {
+  date?: string;
+  specialistId?: string;
+  paymentStatus?: PaymentStatus;
+  pageNumber?: number;
+  pageSize?: number;
+}
 
 @Injectable({ providedIn: 'root' })
-export class AppointmentsService extends Collection<Appointment> {
-  private readonly LAST_APPOINTMENT_KEY = 'pcLastAppointment';
-  private listeners: ((added: Appointment[]) => void)[] = [];
+export class AppointmentsService {
+  private readonly http = inject(HttpClient);
+  private readonly storage = inject(StorageService);
 
-  constructor() {
-    super();
-    this.init('pcAppointments.v2', generateDemoAppointments);
+  readonly items = signal<Appointment[]>([]);
+  readonly pendingRequests = signal<Appointment[]>([]);
+  readonly loading = signal(false);
+  readonly lastCreated = signal<Appointment | null>(null);
+
+  /* ---------- Client Endpoints ---------- */
+
+  async create(payload: CreateAppointmentRequest, idempotencyKey = generateIdempotencyKey()): Promise<Appointment> {
+    const headers = new HttpHeaders({ 'X-Idempotency-Key': idempotencyKey });
+    const created = await firstValueFrom(
+      this.http.post<Appointment>(apiUrl('/api/v1/appointments'), payload, { headers }),
+    );
+    this.rememberLast(created);
+    return created;
   }
 
-  private nextId(): string {
-    return this.nextCode('CIT', 4);
+  async loadMyAppointments(pageNumber = 0, pageSize = 60): Promise<Appointment[]> {
+    this.loading.set(true);
+    try {
+      const params = new HttpParams()
+        .set('pageNumber', String(pageNumber))
+        .set('pageSize', String(pageSize));
+      const response = await firstValueFrom(
+        this.http.get<Appointment[] | PageResponse<Appointment>>(apiUrl('/api/v1/appointments/my'), { params }),
+      );
+      return extractList(response);
+    } finally {
+      this.loading.set(false);
+    }
   }
 
-  /** Checks whether a professional is available from `time` through `time + duration` on `date`. */
-  isAvailable(professionalId: string, date: string, time: string, duration: number, ignoreId = ''): boolean {
-    const start = toMinutes(time);
-    const end = start + duration;
-    if (end > CLOSING_MINUTE) return false;
-    return !this.items().some((appointment) =>
-      appointment.id !== ignoreId
-      && appointment.professionalId === professionalId
-      && appointment.date === date
-      && appointment.status !== 'cancelada'
-      && start < toMinutes(appointment.time) + appointment.duration
-      && toMinutes(appointment.time) < end,
+  async cancelMyAppointment(appointmentId: number): Promise<Appointment> {
+    return firstValueFrom(
+      this.http.patch<Appointment>(apiUrl(`/api/v1/appointments/my/${appointmentId}/cancel`), {}),
     );
   }
 
-  /** Checks whether at least one candidate professional is available at that slot. */
-  hasAvailable(candidates: Professional[], date: string, time: string, duration: number): boolean {
-    return candidates.some((professional) => this.isAvailable(professional.id, date, time, duration));
+  /* ---------- Booking Code Lookup ---------- */
+
+  getByBookingCode(bookingCode: string): Promise<Appointment> {
+    return firstValueFrom(
+      this.http.get<Appointment>(apiUrl(`/api/v1/appointments/code/${encodeURIComponent(bookingCode)}`)),
+    );
   }
 
-  /** Picks the available professional with the lowest workload for the day and week. */
-  assignFairly(candidates: Professional[], date: string, time: string, duration: number): Professional | undefined {
-    const available = candidates.filter((professional) => this.isAvailable(professional.id, date, time, duration));
-    if (available.length <= 1) return available[0];
+  cancelByBookingCode(bookingCode: string): Promise<Appointment> {
+    return firstValueFrom(
+      this.http.patch<Appointment>(apiUrl(`/api/v1/appointments/code/${encodeURIComponent(bookingCode)}/cancel`), {}),
+    );
+  }
 
-    const weekEnd = addDays(date, 6);
-    const dailyCounts = new Map<string, number>();
-    const weeklyCounts = new Map<string, number>();
+  /* ---------- Admin Endpoints ---------- */
 
-    for (const appointment of this.items()) {
-      if (appointment.status === 'cancelada') continue;
-      if (appointment.date === date) {
-        dailyCounts.set(appointment.professionalId, (dailyCounts.get(appointment.professionalId) ?? 0) + 1);
-      }
-      if (appointment.date >= date && appointment.date <= weekEnd) {
-        weeklyCounts.set(appointment.professionalId, (weeklyCounts.get(appointment.professionalId) ?? 0) + 1);
-      }
+  async loadRequests(params: { date?: string; pageNumber?: number; pageSize?: number } = {}): Promise<Appointment[]> {
+    this.loading.set(true);
+    try {
+      let query = new HttpParams()
+        .set('pageNumber', String(params.pageNumber ?? 0))
+        .set('pageSize', String(params.pageSize ?? 60));
+      if (params.date) query = query.set('date', params.date);
+      const response = await firstValueFrom(
+        this.http.get<Appointment[] | PageResponse<Appointment>>(apiUrl('/api/v1/appointments/requests'), { params: query }),
+      );
+      const list = extractList(response);
+      this.pendingRequests.set(list);
+      return list;
+    } finally {
+      this.loading.set(false);
     }
-
-    return [...available].sort((a, b) =>
-      (dailyCounts.get(a.id) ?? 0) - (dailyCounts.get(b.id) ?? 0)
-      || (weeklyCounts.get(a.id) ?? 0) - (weeklyCounts.get(b.id) ?? 0),
-    )[0];
   }
 
-  onAppointmentsAdded(listener: (added: Appointment[]) => void): () => void {
-    this.listeners.push(listener);
-    return () => (this.listeners = this.listeners.filter((item) => item !== listener));
-  }
+  async loadAll(params: AppointmentsQuery = {}): Promise<Appointment[]> {
+    this.loading.set(true);
+    try {
+      let query = new HttpParams()
+        .set('pageNumber', String(params.pageNumber ?? 0))
+        .set('pageSize', String(params.pageSize ?? 60));
+      if (params.date) query = query.set('date', params.date);
+      if (params.specialistId) query = query.set('specialistId', params.specialistId);
+      if (params.paymentStatus) query = query.set('paymentStatus', params.paymentStatus);
 
-  protected override onSync(previous: Appointment[], updated: Appointment[]): void {
-    const existingIds = new Set(previous.map((appointment) => appointment.id));
-    const added = updated.filter((appointment) => !existingIds.has(appointment.id));
-    if (added.length) this.listeners.forEach((listener) => listener(added));
-  }
-
-  /* ---------- Actions ---------- */
-
-  create(data: Omit<Appointment, 'id'>): Appointment {
-    const appointment: Appointment = { id: this.nextId(), ...data };
-    this.add(appointment);
-    return appointment;
-  }
-
-  override update(id: string, changes: Partial<Appointment>): void {
-    const normalized: Partial<Appointment> =
-      changes.status && changes.status !== 'atendida' && changes.payment === undefined
-        ? { ...changes, payment: null }
-        : changes;
-    super.update(id, normalized);
-  }
-
-  /** Stores the last booked appointment ID for display on the confirmation page. */
-  rememberLast(id: string): void {
-    this.storage.save(this.LAST_APPOINTMENT_KEY, id);
-  }
-
-  getLast(): Appointment | undefined {
-    const id = this.storage.read<string>(this.LAST_APPOINTMENT_KEY);
-    return id ? this.getById(id) : undefined;
-  }
-
-  changeStatus(id: string, status: AppointmentStatus): void {
-    this.update(id, { status });
-  }
-
-  charge(id: string, method: PaymentMethod): void {
-    const appointment = this.getById(id);
-    if (appointment) {
-      this.update(id, {
-        status: 'atendida',
-        payment: { method, amount: appointment.price, date: todayISO() },
-      });
+      const response = await firstValueFrom(
+        this.http.get<Appointment[] | PageResponse<Appointment>>(apiUrl('/api/v1/appointments'), { params: query }),
+      );
+      const list = extractList(response);
+      this.items.set(list);
+      return list;
+    } finally {
+      this.loading.set(false);
     }
+  }
+
+  async updatePayment(appointmentId: number, paymentStatus: 'PAID' | 'REFUNDED'): Promise<Appointment> {
+    const updated = await firstValueFrom(
+      this.http.patch<Appointment>(apiUrl(`/api/v1/appointments/${appointmentId}/payment`), { paymentStatus }),
+    );
+    this.syncUpdatedAppointment(updated);
+    return updated;
+  }
+
+  /* ---------- Specialist & Staff Endpoints ---------- */
+
+  async loadMySpecialistAppointments(params: { date?: string; pageNumber?: number; pageSize?: number } = {}): Promise<Appointment[]> {
+    this.loading.set(true);
+    try {
+      let query = new HttpParams()
+        .set('pageNumber', String(params.pageNumber ?? 0))
+        .set('pageSize', String(params.pageSize ?? 60));
+      if (params.date) query = query.set('date', params.date);
+
+      const response = await firstValueFrom(
+        this.http.get<Appointment[] | PageResponse<Appointment>>(
+          apiUrl('/api/v1/appointments/specialist/me'),
+          { params: query },
+        ),
+      );
+      const list = extractList(response);
+      this.items.set(list);
+      return list;
+    } finally {
+      this.loading.set(false);
+    }
+  }
+
+  async loadSpecialistAppointments(
+    specialistId: string,
+    params: { date?: string; pageNumber?: number; pageSize?: number } = {},
+  ): Promise<Appointment[]> {
+    let query = new HttpParams()
+      .set('pageNumber', String(params.pageNumber ?? 0))
+      .set('pageSize', String(params.pageSize ?? 60));
+    if (params.date) query = query.set('date', params.date);
+
+    const response = await firstValueFrom(
+      this.http.get<Appointment[] | PageResponse<Appointment>>(
+        apiUrl(`/api/v1/appointments/specialist/${specialistId}`),
+        { params: query },
+      ),
+    );
+    return extractList(response);
+  }
+
+  async cancelAsStaff(appointmentId: number): Promise<Appointment> {
+    const updated = await firstValueFrom(
+      this.http.patch<Appointment>(apiUrl(`/api/v1/appointments/${appointmentId}/cancel`), {}),
+    );
+    this.syncUpdatedAppointment(updated);
+    return updated;
+  }
+
+  async updateStatus(appointmentId: number, status: 'COMPLETED' | 'NO_SHOW'): Promise<Appointment> {
+    const updated = await firstValueFrom(
+      this.http.patch<Appointment>(apiUrl(`/api/v1/appointments/${appointmentId}/status`), { status }),
+    );
+    this.syncUpdatedAppointment(updated);
+    return updated;
+  }
+
+  /* ---------- Confirmation & WhatsApp Helpers ---------- */
+
+  rememberLast(appointment: Appointment): void {
+    this.lastCreated.set(appointment);
+    this.storage.save(LAST_BOOKING_CODE_KEY, appointment.bookingCode, 'session');
+  }
+
+  getLastBookingCode(): string | null {
+    return this.storage.read<string>(LAST_BOOKING_CODE_KEY, 'session');
   }
 
   studioWhatsappUrl(appointment: Appointment): string {
-    const message = `Hola Pierina Chame Studio 🤎, soy *${appointment.clientName}*. Quisiera confirmar mi *${appointment.mode}* para *${appointment.service}*`
-      + ` el *${longDate(appointment.date)}* a las *${formatTimeAMPM(appointment.time)}*. Mi número es ${appointment.phone}.`;
+    const time = formatTimeAMPM(normalizeTimeHHMM(appointment.startTime));
+    const message = `Hola Pierina Chame Studio 🤎, soy *${appointment.clientFullName}*. Quisiera confirmar mi cita (${appointment.bookingCode}) para *${appointment.serviceName}*`
+      + ` el *${longDate(appointment.slotDate)}* a las *${time}*. Mi número es ${appointment.clientPhone}.`;
     return buildWhatsappUrl(WHATSAPP_NUMBER, message);
   }
 
   clientWhatsappUrl(appointment: Appointment): string {
-    const firstName = appointment.clientName.split(' ')[0];
-    const message = `Hola ${firstName} 🤍, te escribimos de Pierina Chame Studio para confirmar tu cita de *${appointment.service}* el *${longDate(appointment.date)}* a las *${formatTimeAMPM(appointment.time)}*.`;
-    return buildPeruWhatsappUrl(appointment.phone, message);
+    const firstName = appointment.clientFullName.split(' ')[0];
+    const time = formatTimeAMPM(normalizeTimeHHMM(appointment.startTime));
+    const message = `Hola ${firstName} 🤍, te escribimos de Pierina Chame Studio para confirmar tu cita de *${appointment.serviceName}* el *${longDate(appointment.slotDate)}* a las *${time}*.`;
+    return buildPeruWhatsappUrl(appointment.clientPhone, message);
   }
+
+  private syncUpdatedAppointment(updated: Appointment): void {
+    this.items.update((list) => list.map((item) => (item.id === updated.id ? updated : item)));
+    this.pendingRequests.update((list) =>
+      updated.status === 'PENDING' && updated.paymentStatus === 'UNPAID'
+        ? list.map((item) => (item.id === updated.id ? updated : item))
+        : list.filter((item) => item.id !== updated.id));
+  }
+}
+
+function generateIdempotencyKey(): string {
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    return crypto.randomUUID();
+  }
+  return `req-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }

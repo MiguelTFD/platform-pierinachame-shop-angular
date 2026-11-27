@@ -1,65 +1,114 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { getApiErrorMessage } from '../../../core/api-error';
 import { AuthService } from '../../../core/auth.service';
-import { UsersService } from '../../../core/users.service';
+import { ProfessionalsService } from '../../../core/professionals.service';
+import { notBlankValidator } from '../../../core/validators';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 
-/** Professional profile details and password change form. */
+/** Own staff profile editor (PUT /api/v1/profiles/me + POST /api/v1/profiles/me/avatar). */
 @Component({
   standalone: true,
   selector: 'app-profile-view',
-  imports: [AvatarComponent],
+  imports: [ReactiveFormsModule, AvatarComponent],
   template: `
     <div class="panel-grid-2">
       <div class="panel-box perfil">
-        <app-avatar [name]="auth.displayName()" [photo]="auth.professional()?.photo ?? ''" [size]="112" />
+        <app-avatar [name]="auth.displayName()" [photo]="avatarUrl()" [size]="112" />
         <h2>{{ auth.displayName() }}</h2>
-        <p class="mini">{{ auth.professional()?.specialty }}</p>
-        <div class="chips">
-          @for (category of auth.professional()?.categories ?? []; track category) { <span class="chip">{{ category }}</span> }
-        </div>
+        <p class="mini">{{ auth.staffProfile()?.specialty }}</p>
         <p class="mini">{{ auth.session()?.email }}</p>
-        <p class="mini">Tu nombre y tu foto los actualiza la administradora en <b>Profesionales</b>.</p>
+        <label class="btn-sm btn-ghost foto-btn" style="margin-top:10px;">
+          <i class="fa-solid fa-camera"></i> Cambiar mi foto
+          <input type="file" accept="image/jpeg,image/png,image/webp" (change)="uploadAvatar($event)" hidden>
+        </label>
+        <p class="mini">JPEG, PNG o WEBP (máx. 5 MB).</p>
       </div>
 
-      <form class="panel-box form-simple" (submit)="changePassword($event, currentInput, newInput, confirmInput)">
-        <h2>Cambiar contraseña</h2>
-        <label>Contraseña actual<input class="campo" type="password" #currentInput required autocomplete="current-password"></label>
-        <label>Nueva contraseña<input class="campo" type="password" #newInput required minlength="6" autocomplete="new-password"></label>
-        <label>Repite la nueva<input class="campo" type="password" #confirmInput required minlength="6" autocomplete="new-password"></label>
+      <form class="panel-box form-simple" [formGroup]="form" (ngSubmit)="save()">
+        <h2>Mis datos</h2>
+        <label>Nombre<input class="campo" formControlName="firstName" required maxlength="50"></label>
+        <label>Apellido<input class="campo" formControlName="lastName" required maxlength="50"></label>
+        <label>Celular<input class="campo" formControlName="phoneNumber" maxlength="9" inputmode="numeric"></label>
+        <label>Especialidad<input class="campo" formControlName="specialty" maxlength="60"></label>
+        <label>Biografía<textarea class="campo" formControlName="bio" maxlength="250"></textarea></label>
         @if (feedbackMessage()) { <p [class]="isSuccess() ? 'form-ok' : 'form-aviso'">{{ feedbackMessage() }}</p> }
-        <button class="btn-sm" type="submit">Guardar contraseña</button>
+        <button class="btn-sm" type="submit" [disabled]="saving()">{{ saving() ? 'Guardando…' : 'Guardar cambios' }}</button>
       </form>
     </div>
   `
 })
 export class ProfileViewComponent {
   protected readonly auth = inject(AuthService);
-  private readonly users = inject(UsersService);
+  private readonly professionals = inject(ProfessionalsService);
+
   protected readonly feedbackMessage = signal('');
   protected readonly isSuccess = signal(false);
+  protected readonly saving = signal(false);
+  protected readonly avatarUrl = computed(() => this.professionals.avatarUrlOf(this.auth.staffProfile()));
 
-  protected changePassword(
-    event: Event,
-    currentInput: HTMLInputElement,
-    newInput: HTMLInputElement,
-    confirmInput: HTMLInputElement,
-  ): void {
-    event.preventDefault();
-    const email = this.auth.session()?.email ?? '';
-    const user = this.users.findByEmail(email);
-    this.isSuccess.set(false);
-    if (!user || user.password !== currentInput.value) {
-      return this.feedbackMessage.set('La contraseña actual no es correcta.');
+  protected readonly form = inject(NonNullableFormBuilder).group({
+    firstName: ['', [Validators.required, notBlankValidator]],
+    lastName: ['', [Validators.required, notBlankValidator]],
+    phoneNumber: [''],
+    specialty: [''],
+    bio: [''],
+  });
+
+  constructor() {
+    afterNextRender(() => void this.loadProfile());
+  }
+
+  private async loadProfile(): Promise<void> {
+    const profile = await this.auth.loadMyStaffProfile();
+    if (!profile) return;
+    this.form.reset({
+      firstName: profile.firstName ?? '',
+      lastName: profile.lastName ?? '',
+      phoneNumber: profile.phoneNumber ?? '',
+      specialty: profile.specialty ?? '',
+      bio: profile.bio ?? '',
+    });
+  }
+
+  protected async save(): Promise<void> {
+    if (this.form.invalid) return;
+    const v = this.form.getRawValue();
+    this.saving.set(true);
+    this.feedbackMessage.set('');
+    try {
+      const updated = await this.professionals.updateOwnProfile({
+        firstName: v.firstName.trim(),
+        lastName: v.lastName.trim(),
+        phoneNumber: v.phoneNumber.trim() || undefined,
+        specialty: v.specialty.trim() || undefined,
+        bio: v.bio.trim() || undefined,
+      });
+      this.auth.staffProfile.set(updated);
+      this.isSuccess.set(true);
+      this.feedbackMessage.set('¡Listo! Tu perfil se actualizó.');
+    } catch (error) {
+      this.isSuccess.set(false);
+      this.feedbackMessage.set(getApiErrorMessage(error, 'No se pudo actualizar tu perfil.'));
+    } finally {
+      this.saving.set(false);
     }
-    if (newInput.value.length < 6) {
-      return this.feedbackMessage.set('La nueva contraseña debe tener al menos 6 caracteres.');
+  }
+
+  protected async uploadAvatar(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    this.feedbackMessage.set('');
+    try {
+      const updated = await this.professionals.uploadOwnAvatar(file);
+      this.auth.staffProfile.set(updated);
+      this.isSuccess.set(true);
+      this.feedbackMessage.set('Foto actualizada.');
+    } catch (error) {
+      this.isSuccess.set(false);
+      this.feedbackMessage.set(getApiErrorMessage(error, 'No se pudo subir la foto.'));
     }
-    if (newInput.value !== confirmInput.value) {
-      return this.feedbackMessage.set('Las contraseñas nuevas no coinciden.');
-    }
-    this.users.changePassword(email, newInput.value);
-    this.isSuccess.set(true);
-    this.feedbackMessage.set('¡Listo! Tu contraseña se cambió.');
-    currentInput.value = newInput.value = confirmInput.value = '';
   }
 }

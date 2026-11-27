@@ -3,6 +3,7 @@ import { groupCounts, groupRevenue, normalizeBars } from '../../../core/analytic
 import { AppointmentsService } from '../../../core/appointments.service';
 import { recentMonths } from '../../../core/dates';
 import { formatCurrency } from '../../../core/format';
+import { specialistFullName } from '../../../core/models';
 import { ProfessionalsService } from '../../../core/professionals.service';
 import { readEventValue } from '../../../core/validators';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
@@ -17,7 +18,7 @@ import { AvatarComponent } from '../../../shared/avatar/avatar.component';
       <select class="campo" (change)="selectedMonth.set(readValue($event))" aria-label="Mes">
         @for (month of months; track month.value) { <option [value]="month.value">{{ month.label }}</option> }
       </select>
-      <p>Solo cuenta citas atendidas y pagos registrados.</p>
+      <p>Solo cuenta citas atendidas y pagos confirmados (PAID).</p>
     </div>
 
     <div class="stats">
@@ -29,13 +30,13 @@ import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 
     <div class="panel-grid-2">
       <div class="panel-box">
-        <h2>Ingresos por categoría</h2>
-        @for (bar of byCategory(); track bar.label) {
+        <h2>Ingresos por especialidad</h2>
+        @for (bar of bySpecialty(); track bar.label) {
           <div class="barra-fila"><span>{{ bar.label }}</span><div class="barra"><i [style.width.%]="bar.percentage"></i></div><b>{{ formatCurrency(bar.value) }}</b></div>
         } @empty { <p class="mini">Sin datos este mes.</p> }
       </div>
       <div class="panel-box">
-        <h2>Citas por profesional</h2>
+        <h2>Citas por especialista</h2>
         @for (bar of byProfessional(); track bar.label) {
           <div class="barra-fila">
             <span class="fila-avatar"><app-avatar [name]="bar.label" [photo]="bar.photo" [size]="26" />{{ bar.label }}</span>
@@ -63,35 +64,40 @@ export class ReportsViewComponent {
   protected readonly selectedMonth = signal(this.months[0].value);
 
   private readonly monthlyAppointments = computed(() =>
-    this.appointments.items().filter((item) => item.date.startsWith(this.selectedMonth())));
+    this.appointments.items().filter((item) => item.slotDate.startsWith(this.selectedMonth())));
   protected readonly completedAppointments = computed(() =>
-    this.monthlyAppointments().filter((item) => item.status === 'atendida'));
+    this.monthlyAppointments().filter((item) => item.status === 'COMPLETED'));
   protected readonly revenue = computed(() =>
-    this.completedAppointments().reduce((total, item) => total + (item.payment?.amount ?? 0), 0));
+    this.completedAppointments().reduce((total, item) =>
+      total + (item.paymentStatus === 'PAID' ? item.priceAtBooking : 0), 0));
   protected readonly averageTicket = computed(() =>
-    Math.round(this.revenue() / Math.max(1, this.completedAppointments().filter((item) => item.payment).length)));
+    Math.round(this.revenue() / Math.max(1, this.completedAppointments().filter((item) => item.paymentStatus === 'PAID').length)));
   protected readonly cancellationRate = computed(() => {
     const total = this.monthlyAppointments().length;
     return total
-      ? Math.round((this.monthlyAppointments().filter((item) => item.status === 'cancelada').length / total) * 100)
+      ? Math.round((this.monthlyAppointments().filter((item) => item.status === 'CANCELLED').length / total) * 100)
       : 0;
   });
 
-  protected readonly byCategory = computed(() =>
-    groupRevenue(this.completedAppointments(), (item) => item.category || 'Sin categoría'));
+  protected readonly bySpecialty = computed(() =>
+    groupRevenue(this.completedAppointments(), (item) => item.specialistSpecialty || 'General'));
 
   protected readonly byProfessional = computed(() => {
     const counts = new Map<string, number>();
     for (const item of this.completedAppointments()) {
-      counts.set(item.professionalId, (counts.get(item.professionalId) ?? 0) + 1);
+      counts.set(item.specialistId, (counts.get(item.specialistId) ?? 0) + 1);
     }
     const list = this.professionals.items()
-      .map((pro) => ({ label: pro.name, photo: pro.photo, value: counts.get(pro.id) ?? 0 }))
+      .map((pro) => ({
+        label: specialistFullName(pro),
+        photo: this.professionals.avatarUrlOf(pro),
+        value: counts.get(pro.id) ?? 0,
+      }))
       .sort((a, b) => b.value - a.value);
     const bars = normalizeBars(list);
     return bars.map((bar, index) => ({ ...bar, photo: list[index].photo }));
   });
 
   protected readonly topServices = computed(() =>
-    groupCounts(this.completedAppointments(), (item) => item.service, 5));
+    groupCounts(this.completedAppointments(), (item) => item.serviceName, 5));
 }

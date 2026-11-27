@@ -1,42 +1,42 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { AuthService } from '../../../core/auth.service';
-import { Role, User } from '../../../core/models';
+import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
+import { getApiErrorMessage } from '../../../core/api-error';
+import { SpecialistProfile, specialistFullName } from '../../../core/models';
 import { ProfessionalsService } from '../../../core/professionals.service';
-import { UsersService } from '../../../core/users.service';
-import { notBlankValidator } from '../../../core/validators';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
 
-/** Create or edit a panel user account (also used to reset passwords). */
+/** Manage Keycloak roles and reset password for a staff member. */
 @Component({
   standalone: true,
   selector: 'app-user-drawer',
   imports: [ReactiveFormsModule, DrawerComponent],
   template: `
-    <app-drawer [open]="open" [title]="user ? 'Editar cuenta' : 'Nueva cuenta'" formId="user-form" (close)="close.emit()">
-      <form id="user-form" ngNativeValidate [formGroup]="form" (ngSubmit)="save()">
-        <div class="f">
-          <label for="u-role">Rol</label>
-          <select id="u-role" formControlName="role" (change)="onRoleChange()">
-            <option value="professional">Profesional</option>
-            <option value="admin">Administradora</option>
-          </select>
-        </div>
-        @if (form.controls.role.value === 'professional') {
-          <div class="f">
-            <label for="u-pro">Profesional vinculada</label>
-            <select id="u-pro" formControlName="professionalId" (change)="onProfessionalSelect()" required>
-              <option value="">Elige</option>
-              @for (pro of professionals.items(); track pro.id) { <option [value]="pro.id">{{ pro.name }} ({{ pro.specialty }})</option> }
-            </select>
+    <app-drawer [open]="open" [title]="user ? 'Roles y clave · ' + fullName(user) : 'Cuenta'" formId="user-role-form" (close)="close.emit()">
+      <form id="user-role-form" ngNativeValidate [formGroup]="form" (ngSubmit)="save()">
+        <fieldset class="cat-opciones">
+          <legend>Roles en Keycloak <span>Marca los roles asignados</span></legend>
+          <div class="cat-grid">
+            @for (role of availableRoles(); track role) {
+              @let assigned = selectedRoles().includes(role);
+              <label class="cat-op" [class.on]="assigned">
+                <input type="checkbox" [checked]="assigned" (change)="toggleRole(role)">
+                <span class="cat-caja" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
+                <span class="cat-txt">{{ role }}</span>
+                <span class="cat-si" aria-hidden="true">{{ assigned ? 'Sí' : 'No' }}</span>
+              </label>
+            }
           </div>
-        }
-        <div class="f"><label for="u-name">Nombre</label><input id="u-name" formControlName="name" required maxlength="50"></div>
-        <div class="f"><label for="u-email">Correo</label><input id="u-email" type="email" formControlName="email" required autocomplete="off"></div>
+        </fieldset>
+
         <div class="f">
-          <label for="u-password">{{ user ? 'Nueva contraseña (déjala vacía para no cambiarla)' : 'Contraseña' }}</label>
-          <input id="u-password" type="text" formControlName="password" [required]="!user" minlength="6" autocomplete="off">
+          <label for="u-password">Restablecer contraseña en Keycloak (opcional, mín. 8 caracteres)</label>
+          <input id="u-password" type="password" formControlName="newPassword" minlength="8" autocomplete="new-password" placeholder="Déjala vacía para no cambiarla">
         </div>
+        <label class="check">
+          <input type="checkbox" formControlName="temporary">
+          <span>Pedir cambio de contraseña en el próximo inicio</span>
+        </label>
+
         @if (errorMessage()) { <p class="form-aviso">{{ errorMessage() }}</p> }
       </form>
     </app-drawer>
@@ -44,73 +44,71 @@ import { DrawerComponent } from '../../../shared/drawer/drawer.component';
 })
 export class UserDrawerComponent implements OnChanges {
   @Input() open = false;
-  @Input() user: User | null = null;
+  @Input() user: SpecialistProfile | null = null;
   @Output() close = new EventEmitter<void>();
 
-  protected readonly professionals = inject(ProfessionalsService);
-  private readonly users = inject(UsersService);
-  private readonly auth = inject(AuthService);
+  private readonly professionals = inject(ProfessionalsService);
+  protected readonly fullName = specialistFullName;
+
+  protected readonly initialRoles = signal<string[]>([]);
+  protected readonly selectedRoles = signal<string[]>([]);
   protected readonly errorMessage = signal('');
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    role: ['professional' as Role],
-    professionalId: [''],
-    name: ['', [Validators.required, notBlankValidator]],
-    email: ['', [Validators.required, Validators.email]],
-    password: ['']
+    newPassword: [''],
+    temporary: [false],
   });
 
+  protected availableRoles(): string[] {
+    const fromRealm = this.professionals.realmRoles().map((r) => r.name);
+    const merged = new Set(['ADMIN', 'SPECIALIST', 'STAFF', ...fromRealm, ...this.selectedRoles()]);
+    return [...merged];
+  }
+
   ngOnChanges(changes: SimpleChanges): void {
-    if (!changes['open'] || !this.open) return;
-    const current = this.user;
-    this.form.reset({
-      role: current?.role ?? 'professional',
-      professionalId: current?.professionalId ?? '',
-      name: current?.name ?? '',
-      email: current?.email ?? '',
-      password: '',
-    });
+    if (!changes['open'] || !this.open || !this.user) return;
     this.errorMessage.set('');
+    this.form.reset({ newPassword: '', temporary: false });
+    void this.loadCurrentRoles(this.user.id);
   }
 
-  protected onRoleChange(): void {
-    if (this.form.controls.role.value === 'admin') this.form.controls.professionalId.setValue('');
+  protected toggleRole(role: string): void {
+    this.selectedRoles.update((list) =>
+      list.includes(role) ? list.filter((item) => item !== role) : [...list, role]);
   }
 
-  protected onProfessionalSelect(): void {
-    const pro = this.professionals.getById(this.form.controls.professionalId.value);
-    if (pro) this.form.controls.name.setValue(pro.name);
-  }
-
-  protected save(): void {
-    if (this.form.invalid) return;
-    const values = this.form.getRawValue();
-    const email = values.email.trim().toLowerCase();
-    const existing = this.users.findByEmail(email);
-    if (existing && existing.email !== this.user?.email) {
-      this.errorMessage.set('Ya existe una cuenta con ese correo.');
-      return;
-    }
-    if (values.role === 'professional' && !values.professionalId) {
-      this.errorMessage.set('Elige la profesional vinculada.');
+  protected async save(): Promise<void> {
+    if (!this.user) return;
+    const { newPassword, temporary } = this.form.getRawValue();
+    if (newPassword && newPassword.length < 8) {
+      this.errorMessage.set('La nueva contraseña debe tener al menos 8 caracteres.');
       return;
     }
 
-    const professionalId = values.role === 'professional' ? values.professionalId : '';
-    const name = values.name.trim();
-    const previousEmail = this.user?.email;
+    const before = new Set(this.initialRoles());
+    const after = new Set(this.selectedRoles());
+    const toAdd = [...after].filter((role) => !before.has(role));
+    const toRemove = [...before].filter((role) => !after.has(role));
 
-    this.users.save({
-      email,
-      name,
-      role: values.role,
-      professionalId,
-      password: values.password || this.user?.password || '',
-    }, previousEmail);
-
-    if (previousEmail) {
-      this.auth.syncSession(previousEmail, { email, name, role: values.role, professionalId });
+    this.errorMessage.set('');
+    try {
+      if (toAdd.length) await this.professionals.assignRoles(this.user.id, toAdd);
+      if (toRemove.length) await this.professionals.removeRoles(this.user.id, toRemove);
+      if (newPassword) await this.professionals.resetPassword(this.user.id, newPassword, temporary);
+      this.close.emit();
+    } catch (error) {
+      this.errorMessage.set(getApiErrorMessage(error, 'No se pudieron actualizar los permisos o contraseña.'));
     }
-    this.close.emit();
+  }
+
+  private async loadCurrentRoles(specialistId: string): Promise<void> {
+    try {
+      const roles = await this.professionals.getSpecialistRoles(specialistId);
+      this.initialRoles.set(roles);
+      this.selectedRoles.set([...roles]);
+    } catch {
+      this.initialRoles.set([]);
+      this.selectedRoles.set([]);
+    }
   }
 }

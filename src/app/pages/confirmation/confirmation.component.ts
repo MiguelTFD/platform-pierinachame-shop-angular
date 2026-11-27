@@ -2,6 +2,7 @@ import { Component, afterNextRender, computed, inject, signal } from '@angular/c
 import { RouterLink } from '@angular/router';
 import { AppointmentsService } from '../../core/appointments.service';
 import { formatTimeAMPM, longDate } from '../../core/dates';
+import { formatCurrency, normalizeTimeHHMM, paymentStatusLabel } from '../../core/format';
 import { Appointment } from '../../core/models';
 import { SiteFooterComponent } from '../../layout/site-footer/site-footer.component';
 import { SiteHeaderComponent } from '../../layout/site-header/site-header.component';
@@ -21,12 +22,29 @@ export class ConfirmationComponent {
     return current ? this.appointments.studioWhatsappUrl(current) : '';
   });
   protected readonly longDate = longDate;
-  protected readonly formatTimeAMPM = formatTimeAMPM;
+  protected readonly formatTime = (time: string) => formatTimeAMPM(normalizeTimeHHMM(time));
+  protected readonly formatCurrency = formatCurrency;
+  protected readonly paymentLabel = paymentStatusLabel;
 
   constructor() {
     afterNextRender(() => {
-      const last = this.appointments.getLast();
-      if (last) this.appointment.set(last);
+      void this.loadConfirmation();
     });
+  }
+
+  private async loadConfirmation(): Promise<void> {
+    const cached = this.appointments.lastCreated();
+    if (cached) {
+      this.appointment.set(cached);
+      return;
+    }
+    const bookingCode = this.appointments.getLastBookingCode();
+    if (!bookingCode) return;
+    try {
+      const fetched = await this.appointments.getByBookingCode(bookingCode);
+      this.appointment.set(fetched);
+    } catch {
+      // Leave empty state if unauthenticated or expired
+    }
   }
 }

@@ -1,76 +1,99 @@
-import { Component, inject, signal } from '@angular/core';
-import { AuthService } from '../../../core/auth.service';
-import { User } from '../../../core/models';
+import { Component, afterNextRender, inject, signal } from '@angular/core';
+import { getApiErrorMessage } from '../../../core/api-error';
+import { SpecialistProfile, isEntityActive, specialistFullName } from '../../../core/models';
+import { NotificationsService } from '../../../core/notifications.service';
 import { ProfessionalsService } from '../../../core/professionals.service';
-import { UsersService } from '../../../core/users.service';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 import { UserDrawerComponent } from '../drawers/user-drawer.component';
 
-/** Panel user accounts and roles management. */
+/** Panel Keycloak staff accounts, realm roles creation, and password resets. */
 @Component({
   standalone: true,
   selector: 'app-users-view',
   imports: [AvatarComponent, UserDrawerComponent],
   template: `
     <div class="bar">
-      <p>Cada profesional entra con su cuenta y solo ve su agenda, sus clientas y sus comisiones.</p>
-      <button class="btn-sm" type="button" (click)="openDrawer(null)"><i class="fa-solid fa-plus"></i> Nueva cuenta</button>
+      <p>Administra roles en Keycloak y restablece contraseñas del equipo.</p>
+      <form class="filtros" (submit)="createRole($event, roleInput)">
+        <input class="campo" #roleInput placeholder="Nuevo rol Keycloak (ej. MANAGER)" maxlength="40" aria-label="Nombre del rol">
+        <button class="btn-sm" type="submit"><i class="fa-solid fa-plus"></i> Crear rol</button>
+      </form>
     </div>
+
+    @if (professionals.realmRoles().length) {
+      <div class="chips" style="margin-bottom:14px;">
+        @for (role of professionals.realmRoles(); track role.name) {
+          <span class="chip">{{ role.name }}</span>
+        }
+      </div>
+    }
 
     <div class="table-wrap">
       <table class="tabla-movil">
-        <thead><tr><th>Persona</th><th>Correo</th><th>Rol</th><th><span class="sr">Acciones</span></th></tr></thead>
+        <thead><tr><th>Persona</th><th>Correo</th><th>Especialidad</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead>
         <tbody>
-          @for (user of users.items(); track user.email) {
+          @for (staff of professionals.items(); track staff.id) {
             <tr>
               <td data-label="Persona">
                 <span class="fila-avatar">
-                  <app-avatar [name]="user.name" [photo]="photoOf(user)" [size]="34" /><b>{{ user.name }}</b>
+                  <app-avatar [name]="fullName(staff)" [photo]="professionals.avatarUrlOf(staff)" [size]="34" />
+                  <b>{{ fullName(staff) }}</b>
                 </span>
               </td>
-              <td data-label="Correo">{{ user.email }}</td>
-              <td data-label="Rol"><span class="tag" [class.on]="user.role === 'admin'">{{ roleLabel(user) }}</span></td>
+              <td data-label="Correo">{{ staff.email || '—' }}</td>
+              <td data-label="Especialidad">{{ staff.specialty }}</td>
+              <td data-label="Estado">
+                <span class="tag" [class.on]="isActive(staff)" [class.off]="!isActive(staff)">
+                  {{ isActive(staff) ? 'Activa' : 'Inactiva' }}
+                </span>
+              </td>
               <td class="acc">
-                <button class="icon-btn" type="button" [attr.aria-label]="'Editar cuenta de ' + user.name" (click)="openDrawer(user)"><i class="fa-solid fa-pen"></i></button>
-                <button class="icon-btn" type="button" [attr.aria-label]="'Eliminar cuenta de ' + user.name"
-                        [disabled]="user.email === auth.session()?.email" (click)="remove(user)"><i class="fa-regular fa-trash-can"></i></button>
+                <button class="btn-sm btn-ghost" type="button" (click)="openDrawer(staff)">
+                  <i class="fa-solid fa-shield-halved"></i> Roles / Clave
+                </button>
               </td>
             </tr>
+          } @empty {
+            <tr><td colspan="5" class="mini">No hay cuentas de equipo cargadas.</td></tr>
           }
         </tbody>
       </table>
     </div>
-    <p class="mini">¿Alguien olvidó su contraseña? Edita su cuenta y escribe una nueva.</p>
+    <p class="mini">Para crear una nueva especialista con acceso a Keycloak, usa la sección <b>Especialistas</b>.</p>
 
     <app-user-drawer [open]="drawerOpen()" [user]="selectedUser()" (close)="drawerOpen.set(false)" />
   `
 })
 export class UsersViewComponent {
-  protected readonly users = inject(UsersService);
-  protected readonly auth = inject(AuthService);
-  private readonly professionals = inject(ProfessionalsService);
+  protected readonly professionals = inject(ProfessionalsService);
+  private readonly notifications = inject(NotificationsService);
+  protected readonly fullName = specialistFullName;
+  protected readonly isActive = isEntityActive;
 
   protected readonly drawerOpen = signal(false);
-  protected readonly selectedUser = signal<User | null>(null);
+  protected readonly selectedUser = signal<SpecialistProfile | null>(null);
 
-  protected photoOf(user: User): string {
-    return this.professionals.getById(user.professionalId)?.photo ?? '';
+  constructor() {
+    afterNextRender(() => {
+      void Promise.allSettled([this.professionals.loadAllStaff(), this.professionals.loadRealmRoles()]);
+    });
   }
 
-  protected roleLabel(user: User): string {
-    return user.role === 'admin'
-      ? 'Administradora'
-      : this.professionals.getById(user.professionalId)?.specialty ?? 'Profesional';
-  }
-
-  protected openDrawer(user: User | null): void {
+  protected openDrawer(user: SpecialistProfile): void {
     this.selectedUser.set(user);
     this.drawerOpen.set(true);
   }
 
-  protected remove(user: User): void {
-    if (window.confirm(`¿Eliminar la cuenta de ${user.name}? Ya no podrá entrar al panel.`)) {
-      this.users.remove(user.email);
+  protected async createRole(event: Event, input: HTMLInputElement): Promise<void> {
+    event.preventDefault();
+    const name = input.value.trim().toUpperCase();
+    if (!name) return;
+    try {
+      await this.professionals.createRealmRole(name);
+      input.value = '';
+      this.notifications.show('Rol creado', `El rol ${name} fue creado en Keycloak.`);
+    } catch (error) {
+      this.notifications.show('Error al crear rol', getApiErrorMessage(error));
     }
   }
 }

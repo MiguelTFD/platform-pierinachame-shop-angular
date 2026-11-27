@@ -10,17 +10,19 @@
       <span class="eyebrow">¡Solicitud recibida!</span>
       <h2>Tu cita está <em>en camino</em></h2>
       <p class="confirm-subtitle">
-        Gracias <b>{{ appointment()?.clientName ?? 'clienta' }}</b>, hemos registrado tu solicitud.
-        Recepción te escribirá pronto por WhatsApp para confirmar tu horario.
+        Gracias <b>{{ appointment()?.clientFullName ?? 'clienta' }}</b>, hemos registrado tu solicitud.
+        Recepción te escribirá pronto por WhatsApp para validar tu pago y confirmar tu horario.
       </p>
 
       @if (appointment(); as item) {
         <div class="summary-box">
-          <div class="summary-item"><span>Tipo de solicitud:</span><b>{{ item.mode }}</b></div>
-          <div class="summary-item"><span>Servicio:</span><b>{{ item.service }}</b></div>
-          <div class="summary-item"><span>Día:</span><b>{{ longDate(item.date) }}</b></div>
-          <div class="summary-item"><span>Hora:</span><b>{{ formatTimeAMPM(item.time) }}</b></div>
-          <div class="summary-item"><span>Tu WhatsApp:</span><b>{{ item.phone }}</b></div>
+          <div class="summary-item"><span>Código de reserva:</span><b>{{ item.bookingCode }}</b></div>
+          <div class="summary-item"><span>Servicio:</span><b>{{ item.serviceName }} ({{ formatCurrency(item.priceAtBooking) }})</b></div>
+          <div class="summary-item"><span>Especialista:</span><b>{{ item.specialistName }}</b></div>
+          <div class="summary-item"><span>Día:</span><b>{{ longDate(item.slotDate) }}</b></div>
+          <div class="summary-item"><span>Hora:</span><b>{{ formatTime(item.startTime) }}</b></div>
+          <div class="summary-item"><span>Estado de pago:</span><b>{{ paymentLabel(item.paymentStatus) }}</b></div>
+          <div class="summary-item"><span>Tu WhatsApp:</span><b>{{ item.clientPhone }}</b></div>
         </div>
       } @else {
         <div class="summary-box">

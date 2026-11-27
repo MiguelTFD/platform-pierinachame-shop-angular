@@ -9,6 +9,7 @@ export interface BarMetric {
 export interface ClientSummary {
   name: string;
   phone: string;
+  email: string;
   visits: number;
   lastVisit: string;
   nextAppointment: string;
@@ -42,9 +43,9 @@ export function groupRevenue(
 ): BarMetric[] {
   const totals = new Map<string, number>();
   for (const appointment of appointments) {
-    if (!appointment.payment) continue;
+    if (appointment.paymentStatus !== 'PAID') continue;
     const key = keySelector(appointment);
-    totals.set(key, (totals.get(key) ?? 0) + appointment.payment.amount);
+    totals.set(key, (totals.get(key) ?? 0) + appointment.priceAtBooking);
   }
   const sorted = [...totals.entries()]
     .map(([label, value]) => ({ label, value }))
@@ -55,30 +56,32 @@ export function groupRevenue(
 export function summarizeClients(appointments: Appointment[], today: string): ClientSummary[] {
   const map = new Map<string, ClientSummary>();
   for (const appointment of appointments) {
-    const key = appointment.phone || appointment.clientName;
+    const key = appointment.clientPhone || appointment.clientEmail || appointment.clientFullName;
     const summary = map.get(key) ?? {
-      name: appointment.clientName,
-      phone: appointment.phone,
+      name: appointment.clientFullName,
+      phone: appointment.clientPhone,
+      email: appointment.clientEmail,
       visits: 0,
       lastVisit: '',
       nextAppointment: '',
       totalSpent: 0,
     };
 
-    if (appointment.status === 'atendida') {
+    if (appointment.status === 'COMPLETED') {
       summary.visits += 1;
-      summary.totalSpent += appointment.payment?.amount ?? 0;
-      if (appointment.date > summary.lastVisit) summary.lastVisit = appointment.date;
+      if (appointment.paymentStatus === 'PAID') summary.totalSpent += appointment.priceAtBooking;
+      if (appointment.slotDate > summary.lastVisit) summary.lastVisit = appointment.slotDate;
     }
     if (
-      appointment.date >= today
-      && appointment.status !== 'cancelada'
-      && appointment.status !== 'atendida'
-      && (!summary.nextAppointment || appointment.date < summary.nextAppointment)
+      appointment.slotDate >= today
+      && appointment.status !== 'CANCELLED'
+      && appointment.status !== 'COMPLETED'
+      && appointment.status !== 'NO_SHOW'
+      && (!summary.nextAppointment || appointment.slotDate < summary.nextAppointment)
     ) {
-      summary.nextAppointment = appointment.date;
+      summary.nextAppointment = appointment.slotDate;
     }
-    summary.name = appointment.clientName;
+    summary.name = appointment.clientFullName;
     map.set(key, summary);
   }
   return [...map.values()].sort((a, b) => a.name.localeCompare(b.name));

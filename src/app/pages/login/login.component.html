@@ -25,14 +25,28 @@
   <section class="auth-main">
     <div class="auth-card">
       <h2>Bienvenida de vuelta</h2>
-      <p class="auth-sub">Ingresa para acceder al panel de tu estudio.</p>
+      <p class="auth-sub">
+        {{ loginMode() === 'staff' ? 'Ingresa para acceder al panel de tu estudio.' : 'Ingresa a tu cuenta de clienta para reservar y ver tus citas.' }}
+      </p>
+
+      <div class="filtro-chips" role="tablist" aria-label="Tipo de cuenta" style="margin-bottom: 18px;">
+        <button type="button" class="chip-filtro" role="tab" [class.on]="loginMode() === 'staff'"
+                [attr.aria-selected]="loginMode() === 'staff'" (click)="setMode('staff')">
+          Equipo del estudio
+        </button>
+        <button type="button" class="chip-filtro" role="tab" [class.on]="loginMode() === 'client'"
+                [attr.aria-selected]="loginMode() === 'client'" (click)="setMode('client')">
+          Soy clienta
+        </button>
+      </div>
 
       <form id="login-form" [formGroup]="form" (ngSubmit)="submit()">
         <div class="field" [class.has-error]="!!emailError()">
           <label for="email">Correo electrónico</label>
           <div class="input-wrap">
             <i class="fa-regular fa-envelope" aria-hidden="true"></i>
-            <input #emailInput type="email" id="email" formControlName="email" placeholder="tucorreo@pierinachame.com"
+            <input #emailInput type="email" id="email" formControlName="email"
+                   [placeholder]="loginMode() === 'staff' ? 'pierinacs@pierinachame.studio' : 'tucorreo@ejemplo.com'"
                    autocomplete="username" inputmode="email" autocapitalize="none" spellcheck="false"
                    aria-describedby="email-error" [attr.aria-invalid]="emailError() ? true : null">
           </div>

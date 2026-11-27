@@ -1,28 +1,55 @@
-import { Injectable, computed } from '@angular/core';
-import { Collection } from './collection';
-import { Product } from './models';
-import { DEFAULT_PRODUCTS } from '../data/users.data';
+import { HttpClient, HttpParams } from '@angular/common/http';
+import { Injectable, inject, signal } from '@angular/core';
+import { firstValueFrom } from 'rxjs';
+import { apiUrl } from './api.config';
+import {
+  CatalogProduct,
+  CreateCatalogProductRequest,
+  PageResponse,
+  extractList,
+} from './models';
 
 @Injectable({ providedIn: 'root' })
-export class ProductsService extends Collection<Product> {
-  readonly lowStock = computed(() => this.items().filter((product) => product.stock <= product.minStock));
+export class ProductsService {
+  private readonly http = inject(HttpClient);
 
-  constructor() {
-    super();
-    this.init('pcProducts.v2', DEFAULT_PRODUCTS);
+  readonly items = signal<CatalogProduct[]>([]);
+  readonly loading = signal(false);
+
+  async loadAll(pageNumber = 0, pageSize = 60): Promise<CatalogProduct[]> {
+    this.loading.set(true);
+    try {
+      const params = new HttpParams()
+        .set('pageNumber', String(pageNumber))
+        .set('pageSize', String(pageSize));
+      const response = await firstValueFrom(
+        this.http.get<CatalogProduct[] | PageResponse<CatalogProduct>>(
+          apiUrl('/api/v1/catalog/products'),
+          { params },
+        ),
+      );
+      const list = extractList(response);
+      this.items.set(list);
+      return list;
+    } finally {
+      this.loading.set(false);
+    }
   }
 
-  nextId(): string {
-    return this.nextCode('PRD');
+  async create(payload: CreateCatalogProductRequest): Promise<CatalogProduct> {
+    const created = await firstValueFrom(
+      this.http.post<CatalogProduct>(apiUrl('/api/v1/catalog/products'), payload),
+    );
+    this.items.update((list) => [...list, created]);
+    return created;
   }
 
-  adjustStock(id: string, delta: number): void {
-    const product = this.getById(id);
-    if (product) this.update(id, { stock: Math.max(0, product.stock + delta) });
-  }
-
-  renameCategory(previousName: string, nextName: string): void {
-    this.persist(this.items().map((product) =>
-      product.category === previousName ? { ...product, category: nextName } : product));
+  async setActive(productId: number, active: boolean): Promise<void> {
+    const params = new HttpParams().set('active', String(active));
+    await firstValueFrom(
+      this.http.patch<void>(apiUrl(`/api/v1/catalog/products/${productId}/active`), {}, { params }),
+    );
+    this.items.update((list) =>
+      list.map((product) => (product.id === productId ? { ...product, active, isActive: active } : product)));
   }
 }

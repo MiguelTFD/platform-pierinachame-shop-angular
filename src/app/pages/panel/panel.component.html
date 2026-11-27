@@ -3,7 +3,7 @@
     <a routerLink="/" class="brand-logo">Pierina <span>Chame</span><small>Beauty Studio</small></a>
 
     <div class="side-user">
-      <app-avatar [name]="auth.displayName()" [photo]="auth.professional()?.photo ?? ''" [size]="44" />
+      <app-avatar [name]="auth.displayName()" [photo]="staffAvatarUrl()" [size]="44" />
       <div><b>{{ auth.displayName() }}</b><span>{{ roleConfig()?.label }}</span></div>
     </div>
 
@@ -63,8 +63,8 @@
     <main class="view">
       @switch (activeView()) {
         @case ('dashboard') { <app-dashboard-view /> }
+        @case ('agenda') { <app-agenda-view /> }
 
-        @case ('agenda') { @if (auth.isAdmin()) { <app-agenda-view /> } }
         @case ('appointments') { @if (auth.isAdmin()) { <app-appointments-view /> } }
         @case ('cash-register') { @if (auth.isAdmin()) { <app-cash-register-view /> } }
         @case ('inventory') { @if (auth.isAdmin()) { <app-inventory-view /> } }

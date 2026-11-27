@@ -1,56 +1,66 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
-import { AppointmentsService } from '../../../core/appointments.service';
-import { Appointment, CONSULTATION_SERVICE } from '../../../core/models';
+import { provideRouter } from '@angular/router';
+import { apiUrl } from '../../../core/api.config';
+import { AuthTokenService } from '../../../core/auth-token.service';
 import { AppointmentDrawerComponent } from './appointment-drawer.component';
 
 @Component({
   standalone: true,
   imports: [AppointmentDrawerComponent],
-  template: `<app-appointment-drawer [open]="open" [appointment]="appointment" (close)="closed = true" />`,
+  template: `<app-appointment-drawer [open]="open" [initialDate]="'2026-12-10'" (created)="created = true" (close)="closed = true" />`,
 })
-class HostAppointmentDrawerComponent {
+class HostSlotDrawerComponent {
   open = false;
-  appointment: Appointment | null = null;
+  created = false;
   closed = false;
 }
 
-describe('AppointmentDrawerComponent', () => {
+describe('AppointmentDrawerComponent (slot batch creator)', () => {
+  let httpMock: HttpTestingController;
+
   beforeEach(() => {
     localStorage.clear();
-    localStorage.setItem('pcAppointments.v2', JSON.stringify([]));
+    sessionStorage.clear();
+    TestBed.configureTestingModule({
+      imports: [HostSlotDrawerComponent],
+      providers: [provideHttpClient(), provideHttpClientTesting(), provideRouter([])],
+    });
+    httpMock = TestBed.inject(HttpTestingController);
+    TestBed.inject(AuthTokenService).save({
+      kind: 'staff',
+      accessToken: 'jwt',
+      expiresAt: Date.now() + 60000,
+      email: 'ana@pierinachame.studio',
+      name: 'Ana Torres',
+      roles: ['ROLE_SPECIALIST', 'ROLE_STAFF'],
+      staffRole: 'professional',
+      specialistId: 'spec-1',
+    }, false);
   });
 
-  it('allows editing and saving a web consultation appointment without clearing its time', () => {
-    TestBed.configureTestingModule({ imports: [HostAppointmentDrawerComponent] });
-    const appointments = TestBed.inject(AppointmentsService);
-    const created = appointments.create({
-      mode: 'Solicitar evaluación',
-      clientName: 'Laura Salas',
-      phone: '951234870',
-      service: CONSULTATION_SERVICE,
-      category: '',
-      professionalId: 'PRO-1',
-      date: '2026-05-05',
-      time: '10:00',
-      duration: 60,
-      price: 0,
-      status: 'pendiente',
-      payment: null,
-      source: 'web',
-    });
+  afterEach(() => {
+    httpMock.verify();
+  });
 
-    const fixture = TestBed.createComponent(HostAppointmentDrawerComponent);
-    fixture.componentInstance.appointment = created;
+  it('publishes batch slots for the signed-in specialist via POST /api/v1/schedules/specialists/{id}/slots', async () => {
+    const fixture = TestBed.createComponent(HostSlotDrawerComponent);
     fixture.componentInstance.open = true;
     fixture.detectChanges();
 
-    const form = fixture.nativeElement.querySelector('#appointment-form') as HTMLFormElement;
+    const form = fixture.nativeElement.querySelector('#slot-batch-form') as HTMLFormElement;
     form.dispatchEvent(new Event('submit'));
-    fixture.detectChanges();
 
+    const req = httpMock.expectOne(apiUrl('/api/v1/schedules/specialists/spec-1/slots'));
+    expect(req.request.method).toBe('POST');
+    expect(req.request.body.slots.length).toBe(9); // 09:00 to 18:00 in 60-min blocks
+    expect(req.request.body.slots[0]).toEqual({ slotDate: '2026-12-10', startTime: '09:00', endTime: '10:00' });
+    req.flush([]);
+
+    await fixture.whenStable();
+    expect(fixture.componentInstance.created).toBeTrue();
     expect(fixture.componentInstance.closed).toBeTrue();
-    expect(appointments.getById(created.id)?.service).toBe(CONSULTATION_SERVICE);
-    expect(appointments.getById(created.id)?.time).toBe('10:00');
   });
 });

@@ -1,152 +1,209 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { CategoriesService } from '../../../core/categories.service';
-import { resizeImageFile } from '../../../core/image';
-import { Professional } from '../../../core/models';
+import { getApiErrorMessage } from '../../../core/api-error';
+import { SpecialistProfile, isEntityActive, specialistFullName } from '../../../core/models';
 import { ProfessionalsService } from '../../../core/professionals.service';
-import { UsersService } from '../../../core/users.service';
 import { PERU_MOBILE_PATTERN, notBlankValidator } from '../../../core/validators';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
 
-/** Create or edit a professional profile: photo, name, specialty, and assigned categories. */
+const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
+const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
+
+/** Create or edit a specialist profile (synced live with Keycloak + multipart avatar upload). */
 @Component({
   standalone: true,
   selector: 'app-professional-drawer',
   imports: [ReactiveFormsModule, DrawerComponent, AvatarComponent],
   template: `
-    <app-drawer [open]="open" [title]="professional ? 'Editar profesional' : 'Nueva profesional'"
+    <app-drawer [open]="open" [title]="professional ? 'Editar especialista' : 'Nueva especialista'"
                 formId="professional-form" (close)="close.emit()">
       <form id="professional-form" ngNativeValidate [formGroup]="form" (ngSubmit)="save()">
 
         <div class="foto-editor">
-          <app-avatar [name]="form.controls.name.value || '?'" [photo]="photo()" [size]="104" />
+          <app-avatar [name]="previewName()" [photo]="previewUrl()" [size]="104" />
           <div>
             <label class="btn-sm btn-ghost foto-btn">
-              <i class="fa-solid fa-camera"></i> {{ photo() ? 'Cambiar foto' : 'Subir foto' }}
-              <input type="file" accept="image/*" (change)="selectPhoto($event)" hidden>
+              <i class="fa-solid fa-camera"></i> {{ previewUrl() ? 'Cambiar foto' : 'Subir foto' }}
+              <input type="file" accept="image/jpeg,image/png,image/webp" (change)="selectPhoto($event)" hidden>
             </label>
-            @if (photo()) {
-              <button type="button" class="link-btn" (click)="photo.set('')">Quitar foto</button>
-            }
-            <p class="mini">JPG o PNG. Se ajusta sola a un tamaño pequeño.</p>
+            <p class="mini">JPEG, PNG o WEBP (máx. 5 MB).</p>
             @if (photoError()) { <p class="form-aviso">{{ photoError() }}</p> }
           </div>
         </div>
 
-        <div class="f">
-          <label for="p-name">Nombre</label>
-          <input id="p-name" formControlName="name" required maxlength="50" placeholder="Ej. Rosa Medina">
+        <div class="row2">
+          <div class="f">
+            <label for="p-firstName">Nombre</label>
+            <input id="p-firstName" formControlName="firstName" required maxlength="50" placeholder="Ej. Ana">
+          </div>
+          <div class="f">
+            <label for="p-lastName">Apellido</label>
+            <input id="p-lastName" formControlName="lastName" required maxlength="50" placeholder="Ej. Torres">
+          </div>
         </div>
+
+        @if (!professional) {
+          <div class="row2">
+            <div class="f">
+              <label for="p-email">Correo (Keycloak)</label>
+              <input id="p-email" type="email" formControlName="email" required placeholder="ana@pierinachame.studio">
+            </div>
+            <div class="f">
+              <label for="p-password">Contraseña inicial</label>
+              <input id="p-password" type="password" formControlName="password" required minlength="8" placeholder="Mín. 8 caracteres">
+            </div>
+          </div>
+        }
+
         <div class="row2">
           <div class="f">
             <label for="p-specialty">Especialidad</label>
-            <input id="p-specialty" formControlName="specialty" required maxlength="40" placeholder="Ej. Manicurista">
+            <input id="p-specialty" formControlName="specialty" required maxlength="60" placeholder="Ej. Manicurista">
           </div>
           <div class="f">
             <label for="p-phone">Celular</label>
-            <input id="p-phone" formControlName="phone" pattern="9[0-9]{8}" maxlength="9" inputmode="numeric" placeholder="9XXXXXXXX">
+            <input id="p-phone" formControlName="phoneNumber" pattern="9[0-9]{8}" maxlength="9" inputmode="numeric" placeholder="9XXXXXXXX">
           </div>
         </div>
 
-        <fieldset class="cat-opciones">
-          <legend>¿Qué tareas hace? <span>Marca todas las que correspondan</span></legend>
-          <div class="cat-grid">
-            @for (category of categories.items(); track category) {
-              @let selected = selectedCategories().includes(category);
-              <label class="cat-op" [class.on]="selected">
-                <input type="checkbox" [checked]="selected" (change)="toggleCategory(category)">
-                <span class="cat-caja" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
-                <span class="cat-txt">{{ category }}</span>
-                <span class="cat-si" aria-hidden="true">{{ selected ? 'Sí' : 'No' }}</span>
-              </label>
-            }
-          </div>
-          <p class="mini">{{ selectedCategories().length }} de {{ categories.items().length }} tareas marcadas</p>
-          @if (attempted() && !selectedCategories().length) { <p class="form-aviso">Marca al menos una tarea.</p> }
-        </fieldset>
+        <div class="f">
+          <label for="p-bio">Biografía</label>
+          <textarea id="p-bio" formControlName="bio" maxlength="250" placeholder="Especialidad y experiencia"></textarea>
+        </div>
 
-        <label class="check"><input type="checkbox" formControlName="active"><span>Activa (aparece en la web para reservar)</span></label>
+        <div class="row2">
+          <div class="f">
+            <label for="p-docType">Tipo doc.</label>
+            <input id="p-docType" formControlName="documentType" maxlength="20" placeholder="DNI">
+          </div>
+          <div class="f">
+            <label for="p-docNum">Nro. doc.</label>
+            <input id="p-docNum" formControlName="documentNumber" maxlength="20" placeholder="45678912">
+          </div>
+        </div>
+
+        <label class="check"><input type="checkbox" formControlName="isActive"><span>Activa (habilitada para iniciar sesión y recibir citas)</span></label>
+
+        @if (errorMessage()) { <p class="form-aviso">{{ errorMessage() }}</p> }
       </form>
     </app-drawer>
   `
 })
 export class ProfessionalDrawerComponent implements OnChanges {
   @Input() open = false;
-  @Input() professional: Professional | null = null;
+  @Input() professional: SpecialistProfile | null = null;
   @Output() close = new EventEmitter<void>();
 
-  protected readonly categories = inject(CategoriesService);
   private readonly professionals = inject(ProfessionalsService);
-  private readonly users = inject(UsersService);
 
-  protected readonly photo = signal('');
-  protected readonly selectedCategories = signal<string[]>([]);
-  protected readonly attempted = signal(false);
+  protected readonly previewUrl = signal('');
   protected readonly photoError = signal('');
+  protected readonly errorMessage = signal('');
+  private selectedFile: File | null = null;
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    name: ['', [Validators.required, notBlankValidator]],
+    firstName: ['', [Validators.required, notBlankValidator]],
+    lastName: ['', [Validators.required, notBlankValidator]],
+    email: [''],
+    password: [''],
     specialty: ['', [Validators.required, notBlankValidator]],
-    phone: ['', Validators.pattern(PERU_MOBILE_PATTERN)],
-    active: [true]
+    phoneNumber: ['', Validators.pattern(PERU_MOBILE_PATTERN)],
+    bio: [''],
+    documentType: ['DNI'],
+    documentNumber: [''],
+    isActive: [true],
   });
+
+  protected previewName(): string {
+    const v = this.form.getRawValue();
+    return `${v.firstName} ${v.lastName}`.trim() || (this.professional ? specialistFullName(this.professional) : '?');
+  }
 
   ngOnChanges(changes: SimpleChanges): void {
     if (!changes['open'] || !this.open) return;
     const current = this.professional;
-    this.form.reset({
-      name: current?.name ?? '',
-      specialty: current?.specialty ?? '',
-      phone: current?.phone ?? '',
-      active: current?.active ?? true,
-    });
-    this.photo.set(current?.photo ?? '');
-    this.selectedCategories.set([...(current?.categories ?? [])]);
-    this.attempted.set(false);
+    this.selectedFile = null;
     this.photoError.set('');
+    this.errorMessage.set('');
+    this.previewUrl.set(this.professionals.avatarUrlOf(current));
+
+    this.form.reset({
+      firstName: current?.firstName ?? '',
+      lastName: current?.lastName ?? '',
+      email: current?.email ?? '',
+      password: '',
+      specialty: current?.specialty ?? '',
+      phoneNumber: current?.phoneNumber ?? '',
+      bio: current?.bio ?? '',
+      documentType: current?.documentType ?? 'DNI',
+      documentNumber: current?.documentNumber ?? '',
+      isActive: current ? isEntityActive(current) : true,
+    });
   }
 
-  protected toggleCategory(category: string): void {
-    this.selectedCategories.update((list) =>
-      list.includes(category) ? list.filter((item) => item !== category) : [...list, category]);
-  }
-
-  protected async selectPhoto(event: Event): Promise<void> {
+  protected selectPhoto(event: Event): void {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
-      this.photoError.set('Ese archivo no es una imagen.');
+    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
+      this.photoError.set('Solo se permiten imágenes JPEG, PNG o WEBP.');
       return;
     }
-    try {
-      this.photo.set(await resizeImageFile(file));
-      this.photoError.set('');
-    } catch {
-      this.photoError.set('No se pudo leer la imagen. Prueba con otra.');
+    if (file.size > MAX_AVATAR_BYTES) {
+      this.photoError.set('La imagen no puede superar los 5 MB.');
+      return;
     }
+    this.selectedFile = file;
+    this.photoError.set('');
+    const reader = new FileReader();
+    reader.onload = () => this.previewUrl.set(String(reader.result ?? ''));
+    reader.readAsDataURL(file);
   }
 
-  protected save(): void {
-    this.attempted.set(true);
-    if (this.form.invalid || !this.selectedCategories().length) return;
-    const values = this.form.getRawValue();
-    const payload = {
-      name: values.name.trim(),
-      specialty: values.specialty.trim(),
-      phone: values.phone.trim(),
-      active: values.active,
-      photo: this.photo(),
-      categories: this.selectedCategories(),
-    };
-    if (this.professional) {
-      this.professionals.update(this.professional.id, payload);
-      this.users.renameProfessional(this.professional.id, payload.name);
-    } else {
-      this.professionals.add({ id: this.professionals.nextId(), ...payload });
+  protected async save(): Promise<void> {
+    if (this.form.invalid) return;
+    const v = this.form.getRawValue();
+    this.errorMessage.set('');
+
+    try {
+      if (this.professional) {
+        await this.professionals.updateSpecialist(this.professional.id, {
+          firstName: v.firstName.trim(),
+          lastName: v.lastName.trim(),
+          phoneNumber: v.phoneNumber.trim() || undefined,
+          specialty: v.specialty.trim(),
+          bio: v.bio.trim() || undefined,
+          documentType: v.documentType.trim() || undefined,
+          documentNumber: v.documentNumber.trim() || undefined,
+          isActive: v.isActive,
+        });
+        if (this.selectedFile) {
+          await this.professionals.uploadSpecialistAvatar(this.professional.id, this.selectedFile);
+        }
+      } else {
+        if (!v.email.trim() || v.password.length < 8) {
+          this.errorMessage.set('Ingresa un correo válido y una contraseña de al menos 8 caracteres.');
+          return;
+        }
+        await this.professionals.createSpecialist({
+          email: v.email.trim().toLowerCase(),
+          password: v.password,
+          firstName: v.firstName.trim(),
+          lastName: v.lastName.trim(),
+          phoneNumber: v.phoneNumber.trim(),
+          specialty: v.specialty.trim(),
+          bio: v.bio.trim() || undefined,
+          documentType: v.documentType.trim() || undefined,
+          documentNumber: v.documentNumber.trim() || undefined,
+          roles: ['SPECIALIST'],
+          isActive: v.isActive,
+        }, this.selectedFile);
+      }
+      this.close.emit();
+    } catch (error) {
+      this.errorMessage.set(getApiErrorMessage(error, 'No se pudo guardar la especialista.'));
     }
-    this.close.emit();
   }
 }

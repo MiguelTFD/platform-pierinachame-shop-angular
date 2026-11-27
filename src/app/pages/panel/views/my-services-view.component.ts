@@ -1,15 +1,16 @@
-import { Component, computed, inject } from '@angular/core';
+import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { AuthService } from '../../../core/auth.service';
 import { calculateCommission, formatCurrency } from '../../../core/format';
+import { ServiceItem } from '../../../core/models';
 import { ServicesService } from '../../../core/services.service';
 import { COMMISSION_RATE } from '../../../data/users.data';
 
-/** Services assigned to the signed-in professional according to her categories. */
+/** Services assigned to the signed-in specialist via GET /api/v1/services/by-specialist/{id}. */
 @Component({
   standalone: true,
   selector: 'app-my-services-view',
   template: `
-    <p class="hello">Estos son los servicios de tus categorías: {{ categories().join(', ') || '—' }}.</p>
+    <p class="hello">Estos son los servicios activos asignados a tu perfil.</p>
     <div class="table-wrap">
       <table class="tabla-movil">
         <thead><tr><th>Servicio</th><th>Categoría</th><th>Duración</th><th>Precio</th><th>Tu comisión</th></tr></thead>
@@ -18,12 +19,12 @@ import { COMMISSION_RATE } from '../../../data/users.data';
             <tr>
               <td data-label="Servicio"><b>{{ service.name }}</b></td>
               <td data-label="Categoría">{{ service.category }}</td>
-              <td data-label="Duración">{{ service.duration }} min</td>
+              <td data-label="Duración">{{ service.durationMinutes }} min</td>
               <td data-label="Precio">{{ formatCurrency(service.price) }}</td>
               <td data-label="Tu comisión">{{ formatCurrency(calculateCommission(service.price)) }}</td>
             </tr>
           } @empty {
-            <tr><td colspan="5" class="mini">Aún no tienes servicios asignados. Pídele a la administradora que revise tus categorías.</td></tr>
+            <tr><td colspan="5" class="mini">Aún no tienes servicios asignados. Pídele a la administradora que los asigne en <b>Categorías y asignaciones</b>.</td></tr>
           }
         </tbody>
       </table>
@@ -38,7 +39,15 @@ export class MyServicesViewComponent {
   protected readonly formatCurrency = formatCurrency;
   protected readonly calculateCommission = calculateCommission;
 
-  protected readonly categories = computed(() => this.auth.professional()?.categories ?? []);
-  protected readonly myServices = computed(() =>
-    this.services.activeItems().filter((service) => this.categories().includes(service.category)));
+  protected readonly myServices = signal<ServiceItem[]>([]);
+
+  constructor() {
+    afterNextRender(() => {
+      const specialistId = this.auth.session()?.specialistId;
+      if (!specialistId) return;
+      void this.services.getBySpecialist(specialistId)
+        .then((list) => this.myServices.set(list))
+        .catch(() => this.myServices.set([]));
+    });
+  }
 }

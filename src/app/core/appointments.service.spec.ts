@@ -1,123 +1,100 @@
+import { provideHttpClient } from '@angular/common/http';
+import { HttpTestingController, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
+import { apiUrl } from './api.config';
 import { AppointmentsService } from './appointments.service';
-import { Appointment, Professional } from './models';
+import { Appointment } from './models';
 
-const PRO_A: Professional = {
-  id: 'PRO-1',
-  name: 'Camila Rojas',
-  specialty: 'Manicurista',
-  categories: ['Manos y pies'],
-  photo: '',
-  phone: '911111111',
-  active: true,
+const SAMPLE_APPOINTMENT: Appointment = {
+  id: 77,
+  bookingCode: 'b2f1c9a0-1234',
+  status: 'PENDING',
+  paymentStatus: 'UNPAID',
+  paidAt: null,
+  priceAtBooking: 80,
+  notes: 'Sin acetona',
+  createdAt: '2026-11-27T17:15:00Z',
+  clientId: 1,
+  clientFullName: 'Carla Ruiz',
+  clientAddress: 'Av. Primavera 123',
+  clientEmail: 'carla@example.com',
+  clientPhone: '999888777',
+  specialistId: 'a1b2c3d4-0000-4000-8000-000000000001',
+  specialistName: 'Ana Torres',
+  specialistSpecialty: 'Manicurista',
+  serviceId: 1,
+  serviceName: 'Manicure Gel',
+  serviceDurationMinutes: 60,
+  timeSlotId: 42,
+  slotDate: '2026-12-10',
+  startTime: '14:00:00',
+  endTime: '15:00:00',
 };
-
-const PRO_B: Professional = {
-  id: 'PRO-2',
-  name: 'Valeria Paredes',
-  specialty: 'Manicurista',
-  categories: ['Manos y pies'],
-  photo: '',
-  phone: '922222222',
-  active: true,
-};
-
-function baseAppointment(overrides: Partial<Omit<Appointment, 'id'>> = {}): Omit<Appointment, 'id'> {
-  return {
-    mode: 'Cita para un servicio',
-    clientName: 'Sofía Quispe',
-    phone: '987654321',
-    service: 'Manicure',
-    category: 'Manos y pies',
-    professionalId: PRO_A.id,
-    date: '2026-05-05',
-    time: '10:00',
-    duration: 60,
-    price: 60,
-    status: 'confirmada',
-    payment: null,
-    source: 'web',
-    ...overrides,
-  };
-}
 
 describe('AppointmentsService', () => {
   let service: AppointmentsService;
+  let httpMock: HttpTestingController;
 
   beforeEach(() => {
-    localStorage.clear();
-    localStorage.setItem('pcAppointments.v2', JSON.stringify([]));
-    TestBed.configureTestingModule({});
+    sessionStorage.clear();
+    TestBed.configureTestingModule({
+      providers: [provideHttpClient(), provideHttpClientTesting()],
+    });
     service = TestBed.inject(AppointmentsService);
+    httpMock = TestBed.inject(HttpTestingController);
   });
 
-  it('creates appointments with incremental IDs and remembers the last one', () => {
-    const first = service.create(baseAppointment());
-    const second = service.create(baseAppointment({ time: '11:30' }));
-
-    expect(first.id).toBe('CIT-0001');
-    expect(second.id).toBe('CIT-0002');
-
-    service.rememberLast(second.id);
-    expect(service.getLast()?.id).toBe('CIT-0002');
+  afterEach(() => {
+    httpMock.verify();
   });
 
-  it('detects overlaps, respects closing time, and ignores canceled or self appointments', () => {
-    const created = service.create(baseAppointment({ time: '10:00', duration: 60 }));
+  it('creates an appointment with X-Idempotency-Key and remembers booking code', async () => {
+    const promise = service.create({ serviceId: 1, timeSlotId: 42, notes: 'Sin acetona' }, 'idem-123');
+    const req = httpMock.expectOne(apiUrl('/api/v1/appointments'));
+    expect(req.request.method).toBe('POST');
+    expect(req.request.headers.get('X-Idempotency-Key')).toBe('idem-123');
+    expect(req.request.body).toEqual({ serviceId: 1, timeSlotId: 42, notes: 'Sin acetona' });
+    req.flush(SAMPLE_APPOINTMENT);
 
-    expect(service.isAvailable(PRO_A.id, '2026-05-05', '10:30', 60)).toBeFalse();
-    expect(service.isAvailable(PRO_A.id, '2026-05-05', '11:00', 60)).toBeTrue();
-    expect(service.isAvailable(PRO_A.id, '2026-05-05', '20:30', 60)).toBeFalse();
-    expect(service.isAvailable(PRO_A.id, '2026-05-05', '10:00', 60, created.id)).toBeTrue();
-
-    service.changeStatus(created.id, 'cancelada');
-    expect(service.isAvailable(PRO_A.id, '2026-05-05', '10:00', 60)).toBeTrue();
+    const created = await promise;
+    expect(created.id).toBe(77);
+    expect(service.lastCreated()?.bookingCode).toBe('b2f1c9a0-1234');
+    expect(service.getLastBookingCode()).toBe('b2f1c9a0-1234');
   });
 
-  it('assigns fairly to the available professional with fewer daily and weekly appointments', () => {
-    service.create(baseAppointment({ professionalId: PRO_A.id, date: '2026-05-05', time: '09:00' }));
+  it('loads pending requests and removes them from pendingRequests once approved as PAID', async () => {
+    const loadPromise = service.loadRequests();
+    httpMock.expectOne((r) => r.url === apiUrl('/api/v1/appointments/requests')).flush({
+      content: [SAMPLE_APPOINTMENT],
+    });
+    await loadPromise;
+    expect(service.pendingRequests().length).toBe(1);
 
-    const chosen = service.assignFairly([PRO_A, PRO_B], '2026-05-05', '11:00', 60);
-    expect(chosen?.id).toBe(PRO_B.id);
+    const payPromise = service.updatePayment(77, 'PAID');
+    const payReq = httpMock.expectOne(apiUrl('/api/v1/appointments/77/payment'));
+    expect(payReq.request.method).toBe('PATCH');
+    expect(payReq.request.body).toEqual({ paymentStatus: 'PAID' });
+    payReq.flush({
+      ...SAMPLE_APPOINTMENT,
+      status: 'CONFIRMED',
+      paymentStatus: 'PAID',
+      paidAt: '2026-11-27T18:00:00Z',
+    });
+
+    const updated = await payPromise;
+    expect(updated.status).toBe('CONFIRMED');
+    expect(updated.paymentStatus).toBe('PAID');
+    expect(service.pendingRequests().length).toBe(0);
   });
 
-  it('marks appointment as attended and records payment when charged', () => {
-    const created = service.create(baseAppointment({ price: 95 }));
-    service.charge(created.id, 'Yape');
-
-    const updated = service.getById(created.id);
-    expect(updated?.status).toBe('atendida');
-    expect(updated?.payment?.method).toBe('Yape');
-    expect(updated?.payment?.amount).toBe(95);
-  });
-
-  it('clears payment when an attended appointment changes to another status', () => {
-    const created = service.create(baseAppointment({ price: 95 }));
-    service.charge(created.id, 'Yape');
-    expect(service.getById(created.id)?.payment).not.toBeNull();
-
-    service.changeStatus(created.id, 'cancelada');
-    expect(service.getById(created.id)?.status).toBe('cancelada');
-    expect(service.getById(created.id)?.payment).toBeNull();
-  });
-
-  it('ignores corrupt non-array payloads in localStorage on init', () => {
-    localStorage.setItem('pcAppointments.v2', JSON.stringify({ corrupt: true }));
-    TestBed.resetTestingModule();
-    const fresh = TestBed.inject(AppointmentsService);
-    expect(Array.isArray(fresh.items())).toBeTrue();
-    expect(fresh.items().length).toBeGreaterThan(0);
-  });
-
-  it('builds WhatsApp URLs for the studio and for the client', () => {
-    const created = service.create(baseAppointment({ clientName: 'Sofía Quispe', phone: '987654321' }));
-
-    const studioUrl = service.studioWhatsappUrl(created);
-    const clientUrl = service.clientWhatsappUrl(created);
+  it('builds studio and client WhatsApp URLs from AppointmentDetail', () => {
+    const studioUrl = service.studioWhatsappUrl(SAMPLE_APPOINTMENT);
+    const clientUrl = service.clientWhatsappUrl(SAMPLE_APPOINTMENT);
 
     expect(studioUrl).toContain('https://wa.me/51929247255?text=');
-    expect(decodeURIComponent(studioUrl)).toContain('Sofía Quispe');
-    expect(clientUrl).toContain('https://wa.me/51987654321?text=');
-    expect(decodeURIComponent(clientUrl)).toContain('Hola Sofía');
+    expect(decodeURIComponent(studioUrl)).toContain('Carla Ruiz');
+    expect(decodeURIComponent(studioUrl)).toContain('b2f1c9a0-1234');
+    expect(clientUrl).toContain('https://wa.me/51999888777?text=');
+    expect(decodeURIComponent(clientUrl)).toContain('Hola Carla');
   });
 });

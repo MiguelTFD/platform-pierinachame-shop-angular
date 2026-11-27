@@ -1,36 +1,39 @@
 <app-drawer
   [open]="open"
-  [title]="service ? 'Editar servicio' : 'Nuevo servicio'"
+  title="Nuevo servicio"
   formId="service-form"
   saveLabel="Guardar servicio"
   (close)="close.emit()">
   <form id="service-form" ngNativeValidate [formGroup]="form" (ngSubmit)="submit()">
     <div class="f">
       <label for="s-name">Nombre del servicio</label>
-      <input #nameInput id="s-name" formControlName="name" required maxlength="60" placeholder="Ej. Microshading de cejas">
+      <input #nameInput id="s-name" formControlName="name" required maxlength="80" placeholder="Ej. Manicure Gel">
     </div>
     <div class="f">
       <label for="s-category">Categoría</label>
-      <select id="s-category" formControlName="category" required>
-        <option value="">Elige una categoría</option>
-        @for (category of categories.items(); track category) { <option [value]="category">{{ category }}</option> }
-      </select>
+      <input id="s-category" list="service-categories" formControlName="category" required maxlength="60" placeholder="Ej. Uñas, Cejas, Cabello">
+      <datalist id="service-categories">
+        @for (category of services.categories(); track category) { <option [value]="category"></option> }
+      </datalist>
     </div>
-    <p class="code">Código: <b>{{ code }}</b></p>
     <div class="row2">
       <div class="f">
         <label for="s-duration">Duración (min)</label>
-        <input id="s-duration" type="number" min="5" step="5" inputmode="numeric" placeholder="60" formControlName="duration" required>
+        <input id="s-duration" type="number" min="5" step="5" inputmode="numeric" placeholder="60" formControlName="durationMinutes" required>
       </div>
       <div class="f">
         <label for="s-price">Precio (S/)</label>
-        <input id="s-price" type="number" min="0" step="1" inputmode="decimal" placeholder="120" formControlName="price" required>
+        <input id="s-price" type="number" min="0" step="1" inputmode="decimal" placeholder="80" formControlName="price" required>
       </div>
     </div>
     <div class="f">
       <label for="s-description">Descripción</label>
-      <textarea id="s-description" maxlength="200" placeholder="Qué incluye el servicio" formControlName="description"></textarea>
+      <textarea id="s-description" maxlength="250" placeholder="Qué incluye el servicio" formControlName="description"></textarea>
     </div>
-    <label class="check"><input type="checkbox" formControlName="active"><span>Servicio activo</span></label>
+    <div class="f">
+      <label for="s-image">URL de imagen (opcional)</label>
+      <input id="s-image" type="url" formControlName="imageUrl" placeholder="https://...">
+    </div>
+    @if (errorMessage()) { <p class="form-aviso">{{ errorMessage() }}</p> }
   </form>
 </app-drawer>

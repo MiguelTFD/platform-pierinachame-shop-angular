@@ -1,13 +1,19 @@
-import { Component, computed, effect, inject, signal } from '@angular/core';
+import {
+  Component, DestroyRef, afterNextRender, computed, inject, signal,
+} from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
+import { getApiErrorMessage } from '../../../../core/api-error';
 import { AppointmentsService } from '../../../../core/appointments.service';
+import { AuthService } from '../../../../core/auth.service';
 import {
-  CLOSING_MINUTE, TIME_SLOTS, currentTime, dayName, formatTimeAMPM, fromISO, longDate,
-  monthName, nextOpenDays, time12HourCompact, toMinutes, todayISO,
+  dayName, formatTimeAMPM, fromISO, longDate, monthName, nextOpenDays, shortDate, time12HourCompact,
 } from '../../../../core/dates';
-import { BookingMode, CONSULTATION_SERVICE, Professional } from '../../../../core/models';
-import { ProfessionalsService } from '../../../../core/professionals.service';
+import {
+  appointmentStatusCssClass, appointmentStatusLabel, formatCurrency, normalizeTimeHHMM, paymentStatusLabel,
+} from '../../../../core/format';
+import { Appointment, TimeSlot } from '../../../../core/models';
+import { SchedulesService, applySlotEvent } from '../../../../core/schedules.service';
 import { ServicesService } from '../../../../core/services.service';
 import {
   NAME_PATTERN, PHONE_PATTERN, mobilePhoneValidator, notBlankValidator, readEventValue,
@@ -15,21 +21,11 @@ import {
 import { MAPS_URL, STUDIO_ADDRESS, STUDIO_HOURS } from '../../../../data/site.data';
 import { RevealDirective } from '../../../../shared/reveal.directive';
 
-type SlotStatus = 'free' | 'occupied' | 'past';
-
-interface TimeSlotItem {
-  time: string;
-  label: string;
-  status: SlotStatus;
-}
-
 const VISIBLE_DAYS_COUNT = 12;
-const DEFAULT_CONSULTATION_DURATION_MIN = 60;
 
 /**
- * Cinema-style booking form:
- * 1) day  2) available time slot (occupied slots are disabled).
- * Specialists are assigned automatically and fairly across available staff.
+ * Cinema-style live booking form connected to REST + STOMP WebSockets:
+ * 1) Client registration / login  2) Service & day  3) Live time slot grid.
  */
 @Component({
   standalone: true,
@@ -41,165 +37,276 @@ const DEFAULT_CONSULTATION_DURATION_MIN = 60;
 export class BookingComponent {
   private readonly fb = inject(NonNullableFormBuilder);
   private readonly appointments = inject(AppointmentsService);
-  private readonly professionals = inject(ProfessionalsService);
-  private readonly servicesService = inject(ServicesService);
+  private readonly schedules = inject(SchedulesService);
+  protected readonly auth = inject(AuthService);
+  protected readonly servicesService = inject(ServicesService);
   private readonly router = inject(Router);
+  private readonly destroyRef = inject(DestroyRef);
 
   protected readonly mapsUrl = MAPS_URL;
   protected readonly address = STUDIO_ADDRESS;
   protected readonly hours = STUDIO_HOURS;
-  protected readonly consultationService = CONSULTATION_SERVICE;
   protected readonly days = nextOpenDays(VISIBLE_DAYS_COUNT);
 
-  protected readonly mode = signal<BookingMode>('Cita para un servicio');
-  protected readonly selectedService = signal(CONSULTATION_SERVICE);
+  protected readonly authTab = signal<'register' | 'login'>('register');
+  protected readonly selectedServiceId = signal<number | null>(null);
   protected readonly selectedDay = signal(this.days[0]);
-  protected readonly selectedTime = signal('');
+  protected readonly selectedSlotId = signal<number | null>(null);
+  protected readonly slots = signal<TimeSlot[]>([]);
+  protected readonly loadingSlots = signal(false);
+  protected readonly submitting = signal(false);
   protected readonly submitted = signal(false);
   protected readonly bookingError = signal('');
 
-  protected readonly form = this.fb.group({
-    name: ['', [Validators.required, notBlankValidator, Validators.pattern(NAME_PATTERN)]],
-    phone: ['', [Validators.required, Validators.pattern(PHONE_PATTERN), mobilePhoneValidator]]
+  protected readonly myAppointments = signal<Appointment[]>([]);
+  protected readonly showMyAppointments = signal(false);
+
+  protected readonly registerForm = this.fb.group({
+    firstName: ['', [Validators.required, notBlankValidator, Validators.pattern(NAME_PATTERN)]],
+    lastName: ['', [Validators.required, notBlankValidator, Validators.pattern(NAME_PATTERN)]],
+    address: ['', [Validators.required, notBlankValidator]],
+    phoneNumber: ['', [Validators.required, Validators.pattern(PHONE_PATTERN), mobilePhoneValidator]],
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', [Validators.required, Validators.minLength(8)]],
+    notes: [''],
   });
 
+  protected readonly loginForm = this.fb.group({
+    email: ['', [Validators.required, Validators.email]],
+    password: ['', Validators.required],
+    notes: [''],
+  });
+
+  protected readonly notesControl = this.fb.control('');
+
   protected readonly serviceGroups = computed(() => {
-    const grouped = new Map<string, string[]>();
-    this.servicesService.activeItems().forEach((service) =>
-      grouped.set(service.category, [...(grouped.get(service.category) ?? []), service.name]));
+    const grouped = new Map<string, { id: number; name: string; price: number; durationMinutes: number }[]>();
+    for (const service of this.servicesService.activeItems()) {
+      const list = grouped.get(service.category) ?? [];
+      list.push(service);
+      grouped.set(service.category, list);
+    }
     return [...grouped.entries()].map(([category, services]) => ({ category, services }));
   });
 
-  private readonly chosenServiceItem = computed(() => this.servicesService.findByName(this.selectedService()));
-  protected readonly duration = computed(() => this.chosenServiceItem()?.duration ?? DEFAULT_CONSULTATION_DURATION_MIN);
+  protected readonly selectedService = computed(() => {
+    const id = this.selectedServiceId();
+    return this.servicesService.activeItems().find((service) => service.id === id) ?? null;
+  });
 
-  protected readonly candidates = computed<Professional[]>(() =>
-    this.professionals.byCategory(this.chosenServiceItem()?.category ?? ''));
+  protected readonly selectedSlot = computed(() => {
+    const id = this.selectedSlotId();
+    return this.slots().find((slot) => slot.id === id) ?? null;
+  });
 
   protected readonly timePeriods = computed(() => {
-    const day = this.selectedDay();
-    const duration = this.duration();
-    const now = day === todayISO() ? currentTime() : '';
-    const candidates = this.candidates();
-    this.appointments.items();
-
-    const slots: TimeSlotItem[] = TIME_SLOTS.map((time) => {
-      let status: SlotStatus = 'free';
-      if (now && time <= now) status = 'past';
-      else if (toMinutes(time) + duration > CLOSING_MINUTE || !this.appointments.hasAvailable(candidates, day, time, duration)) {
-        status = 'occupied';
-      }
-      return { time, label: time12HourCompact(time), status };
-    });
-
+    const list = this.slots();
     return [
-      { label: 'Mañana', slots: slots.filter((slot) => slot.time < '12:00') },
-      { label: 'Tarde', slots: slots.filter((slot) => slot.time >= '12:00' && slot.time < '18:00') },
-      { label: 'Noche', slots: slots.filter((slot) => slot.time >= '18:00') }
+      { label: 'Mañana', slots: list.filter((slot) => normalizeTimeHHMM(slot.startTime) < '12:00') },
+      { label: 'Tarde', slots: list.filter((slot) => normalizeTimeHHMM(slot.startTime) >= '12:00' && normalizeTimeHHMM(slot.startTime) < '18:00') },
+      { label: 'Noche', slots: list.filter((slot) => normalizeTimeHHMM(slot.startTime) >= '18:00') },
     ];
   });
 
   protected readonly hasAvailableSlots = computed(() =>
-    this.timePeriods().some((period) => period.slots.some((slot) => slot.status === 'free')));
+    this.slots().some((slot) => slot.status === 'AVAILABLE'));
 
   protected readonly summary = computed(() => {
-    if (!this.selectedTime()) return '';
-    const label = this.selectedService() === CONSULTATION_SERVICE ? 'Asesoría' : this.selectedService();
-    return `${label} · ${longDate(this.selectedDay())} · ${formatTimeAMPM(this.selectedTime())}`;
+    const slot = this.selectedSlot();
+    const service = this.selectedService();
+    if (!slot || !service) return '';
+    return `${service.name} (${formatCurrency(service.price)}) · ${longDate(slot.slotDate)} · ${formatTimeAMPM(normalizeTimeHHMM(slot.startTime))} · ${slot.specialistName}`;
   });
 
   protected readonly dayName = dayName;
   protected readonly monthName = monthName;
+  protected readonly shortDate = shortDate;
+  protected readonly formatCurrency = formatCurrency;
+  protected readonly formatTimeAMPM = formatTimeAMPM;
+  protected readonly normalizeTime = normalizeTimeHHMM;
+  protected readonly timeCompact = (time: string) => time12HourCompact(normalizeTimeHHMM(time));
+  protected readonly statusLabel = appointmentStatusLabel;
+  protected readonly statusCssClass = appointmentStatusCssClass;
+  protected readonly paymentLabel = paymentStatusLabel;
+
+  private unsubscribeStomp?: () => void;
 
   constructor() {
-    effect(() => {
-      const time = this.selectedTime();
-      if (!time) return;
-      const stillFree = this.timePeriods().some((period) =>
-        period.slots.some((slot) => slot.time === time && slot.status === 'free'));
-      if (!stillFree) this.selectedTime.set('');
+    afterNextRender(() => {
+      void this.initialize();
     });
+
+    this.destroyRef.onDestroy(() => {
+      this.unsubscribeStomp?.();
+    });
+  }
+
+  private async initialize(): Promise<void> {
+    try {
+      const services = await this.servicesService.loadAll();
+      if (services.length && this.selectedServiceId() === null) {
+        this.selectedServiceId.set(services[0].id);
+      }
+    } catch {
+      this.bookingError.set('No se pudieron cargar los servicios. Verifica que la API esté activa.');
+    }
+
+    if (this.auth.isClient()) {
+      await this.auth.loadMyClientProfile();
+      await this.refreshMyAppointments();
+    }
+
+    await this.loadSlotsAndSubscribe();
   }
 
   protected dayNumber(iso: string): number {
     return fromISO(iso).getDate();
   }
 
-  protected selectService(event: Event): void {
-    this.selectedService.set(readEventValue(event));
+  protected async selectService(event: Event): Promise<void> {
+    const id = Number(readEventValue(event));
+    this.selectedServiceId.set(Number.isFinite(id) && id > 0 ? id : null);
+    this.selectedSlotId.set(null);
+    await this.loadSlotsAndSubscribe();
   }
 
-  protected selectDay(iso: string): void {
+  protected async selectDay(iso: string): Promise<void> {
     this.selectedDay.set(iso);
+    this.selectedSlotId.set(null);
+    await this.loadSlotsAndSubscribe();
   }
 
-  protected selectSlot(slot: TimeSlotItem): void {
-    if (slot.status === 'free') this.selectedTime.set(slot.time);
-  }
-
-  protected sanitizeName(event: Event): void {
-    const value = readEventValue(event);
-    const clean = value.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ\s]/g, '');
-    if (clean !== value) this.form.controls.name.setValue(clean);
+  protected selectSlot(slot: TimeSlot): void {
+    if (slot.status === 'AVAILABLE') {
+      this.selectedSlotId.set(slot.id);
+      this.bookingError.set('');
+    }
   }
 
   protected sanitizePhone(event: Event): void {
     const value = readEventValue(event);
     const clean = value.replace(/[^0-9]/g, '').slice(0, 9);
-    if (clean !== value) this.form.controls.phone.setValue(clean);
+    if (clean !== value) this.registerForm.controls.phoneNumber.setValue(clean);
   }
 
-  protected fieldError(field: 'name' | 'phone'): string {
-    const control = this.form.controls[field];
-    if (!control.errors || !(control.touched || this.submitted())) return '';
-    if (control.errors['required'] || control.errors['blank']) {
-      return field === 'name' ? 'Escribe tu nombre.' : 'Escribe tu WhatsApp.';
-    }
-    if (control.errors['pattern']) {
-      return field === 'name' ? 'Solo se permiten letras.' : 'Debe tener exactamente 9 números.';
-    }
-    return control.errors['phone'] ?? '';
+  protected logoutClient(): void {
+    this.auth.logout('');
+    this.myAppointments.set([]);
+    this.showMyAppointments.set(false);
   }
 
-  protected submit(): void {
+  protected async refreshMyAppointments(): Promise<void> {
+    if (!this.auth.isClient()) return;
+    try {
+      this.myAppointments.set(await this.appointments.loadMyAppointments());
+    } catch {
+      // ignore non-fatal history load error
+    }
+  }
+
+  protected async cancelMyAppointment(appointment: Appointment): Promise<void> {
+    if (!window.confirm(`¿Cancelar tu cita de ${appointment.serviceName}?`)) return;
+    try {
+      await this.appointments.cancelMyAppointment(appointment.id);
+      await this.refreshMyAppointments();
+      await this.loadSlotsAndSubscribe();
+    } catch (error) {
+      this.bookingError.set(getApiErrorMessage(error, 'No se pudo cancelar la cita.'));
+    }
+  }
+
+  protected async submit(): Promise<void> {
     this.submitted.set(true);
     this.bookingError.set('');
-    if (this.form.invalid || !this.selectedTime()) {
-      this.form.markAllAsTouched();
+
+    const serviceId = this.selectedServiceId();
+    const slotId = this.selectedSlotId();
+
+    if (!serviceId || !slotId) {
+      this.bookingError.set('Elige un servicio y un horario disponible.');
       return;
     }
 
-    const duration = this.duration();
-    const professional = this.appointments.assignFairly(
-      this.candidates(),
-      this.selectedDay(),
-      this.selectedTime(),
-      duration,
-    );
-    if (!professional) {
-      this.bookingError.set('Ese horario acaba de ocuparse. Elige otro, por favor.');
-      this.selectedTime.set('');
-      return;
+    let notes = '';
+
+    if (this.auth.isClient()) {
+      notes = this.notesControl.value.trim();
+    } else if (this.authTab() === 'register') {
+      if (this.registerForm.invalid) {
+        this.registerForm.markAllAsTouched();
+        return;
+      }
+      notes = this.registerForm.controls.notes.value.trim();
+    } else {
+      if (this.loginForm.invalid) {
+        this.loginForm.markAllAsTouched();
+        return;
+      }
+      notes = this.loginForm.controls.notes.value.trim();
     }
 
-    const values = this.form.getRawValue();
-    const serviceItem = this.chosenServiceItem();
-    const appointment = this.appointments.create({
-      mode: this.mode(),
-      clientName: values.name.trim(),
-      phone: values.phone,
-      service: this.selectedService(),
-      category: serviceItem?.category ?? '',
-      professionalId: professional.id,
-      date: this.selectedDay(),
-      time: this.selectedTime(),
-      duration,
-      price: serviceItem?.price ?? 0,
-      status: 'pendiente',
-      payment: null,
-      source: 'web'
+    this.submitting.set(true);
+    try {
+      if (!this.auth.isClient()) {
+        if (this.authTab() === 'register') {
+          const v = this.registerForm.getRawValue();
+          await this.auth.registerClient({
+            firstName: v.firstName.trim(),
+            lastName: v.lastName.trim(),
+            address: v.address.trim(),
+            phoneNumber: v.phoneNumber,
+            email: v.email.trim(),
+            password: v.password,
+          });
+        } else {
+          const v = this.loginForm.getRawValue();
+          await this.auth.loginClient(v.email.trim(), v.password, true);
+        }
+      }
+
+      await this.appointments.create({
+        serviceId,
+        timeSlotId: slotId,
+        ...(notes ? { notes } : {}),
+      });
+
+      await this.router.navigateByUrl('/confirmacion');
+    } catch (error) {
+      this.bookingError.set(getApiErrorMessage(error, 'No se pudo enviar la solicitud de cita.'));
+      if (this.selectedSlot()?.status !== 'AVAILABLE') {
+        this.selectedSlotId.set(null);
+      }
+    } finally {
+      this.submitting.set(false);
+    }
+  }
+
+  private async loadSlotsAndSubscribe(): Promise<void> {
+    const date = this.selectedDay();
+    const serviceId = this.selectedServiceId() ?? undefined;
+
+    this.loadingSlots.set(true);
+    try {
+      const list = await this.schedules.loadSchedule({ date, serviceId });
+      this.slots.set(list);
+      const chosen = this.selectedSlotId();
+      if (chosen !== null && !list.some((slot) => slot.id === chosen && slot.status === 'AVAILABLE')) {
+        this.selectedSlotId.set(null);
+      }
+    } catch {
+      this.slots.set([]);
+    } finally {
+      this.loadingSlots.set(false);
+    }
+
+    this.unsubscribeStomp?.();
+    this.unsubscribeStomp = this.schedules.subscribeTopic(`/topic/schedules/date/${date}`, (event) => {
+      this.slots.update((current) => applySlotEvent(current, event, { date }));
+      const chosen = this.selectedSlotId();
+      if (chosen === event.slotId && event.status !== 'AVAILABLE') {
+        this.selectedSlotId.set(null);
+        this.bookingError.set('Ese horario acaba de ocuparse en vivo. Elige otro, por favor.');
+      }
     });
-    this.appointments.rememberLast(appointment.id);
-    this.router.navigateByUrl('/confirmacion');
   }
 }

@@ -1,12 +1,11 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { AppointmentsService } from '../../../core/appointments.service';
-import { AuthService } from '../../../core/auth.service';
 import { recentMonths, shortDate } from '../../../core/dates';
 import { calculateCommission, formatCurrency } from '../../../core/format';
 import { readEventValue } from '../../../core/validators';
 import { COMMISSION_RATE } from '../../../data/users.data';
 
-/** Monthly commissions breakdown for a professional. */
+/** Monthly commissions breakdown for a specialist based on COMPLETED + PAID appointments. */
 @Component({
   standalone: true,
   selector: 'app-commissions-view',
@@ -15,7 +14,7 @@ import { COMMISSION_RATE } from '../../../data/users.data';
       <select class="campo" (change)="selectedMonth.set(readValue($event))" aria-label="Mes">
         @for (month of months; track month.value) { <option [value]="month.value">{{ month.label }}</option> }
       </select>
-      <p>Comisión provisional: {{ commissionPercent }} % de cada servicio atendido.</p>
+      <p>Comisión provisional: {{ commissionPercent }} % de cada servicio atendido y pagado.</p>
     </div>
 
     <div class="stats">
@@ -28,9 +27,9 @@ import { COMMISSION_RATE } from '../../../data/users.data';
       <h2>Detalle</h2>
       @for (appointment of completedAppointments(); track appointment.id) {
         <div class="cita">
-          <time>{{ shortDate(appointment.date) }}</time>
-          <div class="cita-txt"><b>{{ appointment.service }}</b><span>{{ appointment.clientName }} · {{ formatCurrency(appointment.price) }}</span></div>
-          <b>{{ formatCurrency(calculateCommission(appointment.price)) }}</b>
+          <time>{{ shortDate(appointment.slotDate) }}</time>
+          <div class="cita-txt"><b>{{ appointment.serviceName }}</b><span>{{ appointment.clientFullName }} · {{ formatCurrency(appointment.priceAtBooking) }}</span></div>
+          <b>{{ formatCurrency(calculateCommission(appointment.priceAtBooking)) }}</b>
         </div>
       } @empty {
         <p class="mini">No hay servicios atendidos en este mes.</p>
@@ -39,7 +38,6 @@ import { COMMISSION_RATE } from '../../../data/users.data';
   `
 })
 export class CommissionsViewComponent {
-  private readonly auth = inject(AuthService);
   private readonly appointments = inject(AppointmentsService);
 
   protected readonly commissionPercent = COMMISSION_RATE * 100;
@@ -51,14 +49,15 @@ export class CommissionsViewComponent {
   protected readonly months = recentMonths(3);
   protected readonly selectedMonth = signal(this.months[0].value);
 
-  protected readonly completedAppointments = computed(() => {
-    const professionalId = this.auth.session()?.professionalId ?? '';
-    return this.appointments.items()
-      .filter((item) => item.professionalId === professionalId && item.status === 'atendida' && item.date.startsWith(this.selectedMonth()))
-      .sort((a, b) => b.date.localeCompare(a.date));
-  });
+  protected readonly completedAppointments = computed(() =>
+    this.appointments.items()
+      .filter((item) =>
+        item.status === 'COMPLETED'
+        && item.paymentStatus === 'PAID'
+        && item.slotDate.startsWith(this.selectedMonth()))
+      .sort((a, b) => b.slotDate.localeCompare(a.slotDate)));
 
   protected readonly totalSales = computed(() =>
-    this.completedAppointments().reduce((total, item) => total + item.price, 0));
+    this.completedAppointments().reduce((total, item) => total + item.priceAtBooking, 0));
   protected readonly totalCommission = computed(() => calculateCommission(this.totalSales()));
 }
