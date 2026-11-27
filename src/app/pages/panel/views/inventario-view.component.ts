@@ -1,11 +1,12 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
+import { soles } from '../../../core/formato';
 import { Producto } from '../../../core/models';
 import { ProductosService } from '../../../core/productos.service';
+import { leerValorEvento } from '../../../core/validadores';
 import { ProductoDrawerComponent } from '../drawers/producto-drawer.component';
 
 /**
- * Inventario (antes estaba separado en Productos + Inventario).
- * Aquí se agregan, editan y eliminan productos, y se ajusta su stock.
+ * Inventario: agregar, editar y eliminar productos, y ajustar su stock.
  */
 @Component({
   standalone: true,
@@ -13,7 +14,7 @@ import { ProductoDrawerComponent } from '../drawers/producto-drawer.component';
   imports: [ProductoDrawerComponent],
   template: `
     <div class="bar">
-      <input class="campo" type="search" placeholder="Buscar producto o marca" (input)="texto.set($any($event.target).value)">
+      <input class="campo" type="search" placeholder="Buscar producto o marca" (input)="texto.set(leerValor($event))">
       <button class="btn-sm" type="button" (click)="abrir(null)"><i class="fa-solid fa-plus"></i> Agregar producto</button>
     </div>
 
@@ -35,8 +36,8 @@ import { ProductoDrawerComponent } from '../drawers/producto-drawer.component';
             @for (p of filtrados(); track p.id) {
               <tr>
                 <td data-label="Producto"><b>{{ p.nombre }}</b><br><span class="mini">{{ p.marca || '—' }} · {{ p.id }}</span></td>
-                <td data-label="Categoría">{{ p.categoria }}</td>
-                <td data-label="Precio">S/ {{ p.precio }}</td>
+                <td data-label="Categoría">{{ p.categoria || 'Sin categoría' }}</td>
+                <td data-label="Precio">{{ soles(p.precio) }}</td>
                 <td data-label="Stock"><b class="stock-num">{{ p.stock }}</b></td>
                 <td data-label="Mínimo">{{ p.minimo }}</td>
                 <td data-label="Estado"><span class="tag" [class.on]="p.stock > p.minimo" [class.off]="p.stock <= p.minimo">{{ p.stock > p.minimo ? 'OK' : 'Bajo' }}</span></td>
@@ -67,18 +68,20 @@ import { ProductoDrawerComponent } from '../drawers/producto-drawer.component';
 })
 export class InventarioViewComponent {
   protected readonly productos = inject(ProductosService);
+  protected readonly soles = soles;
+  protected readonly leerValor = leerValorEvento;
+
   protected readonly texto = signal('');
   protected readonly abierto = signal(false);
   protected readonly seleccionado = signal<Producto | null>(null);
 
-  protected filtrados(): Producto[] {
+  protected readonly filtrados = computed(() => {
     const t = this.texto().trim().toLowerCase();
     return this.productos.lista().filter((p) => !t || p.nombre.toLowerCase().includes(t) || p.marca.toLowerCase().includes(t));
-  }
+  });
 
-  protected nombresBajos(): string {
-    return this.productos.stockBajo().map((p) => `${p.nombre} (${p.stock})`).join(' · ');
-  }
+  protected readonly nombresBajos = computed(() =>
+    this.productos.stockBajo().map((p) => `${p.nombre} (${p.stock})`).join(' · '));
 
   protected sumar(p: Producto, cantidad: string): void {
     const n = Math.floor(Number(cantidad));

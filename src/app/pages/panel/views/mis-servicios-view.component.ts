@@ -1,5 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { AuthService } from '../../../core/auth.service';
+import { comisionDe, soles } from '../../../core/formato';
 import { ServiciosService } from '../../../core/servicios.service';
 import { COMISION } from '../../../data/usuarios.data';
 
@@ -18,8 +19,8 @@ import { COMISION } from '../../../data/usuarios.data';
               <td data-label="Servicio"><b>{{ s.nombre }}</b></td>
               <td data-label="Categoría">{{ s.cat }}</td>
               <td data-label="Duración">{{ s.dur }} min</td>
-              <td data-label="Precio">S/ {{ s.precio }}</td>
-              <td data-label="Tu comisión">S/ {{ comision(s.precio) }}</td>
+              <td data-label="Precio">{{ soles(s.precio) }}</td>
+              <td data-label="Tu comisión">{{ soles(comisionDe(s.precio)) }}</td>
             </tr>
           } @empty {
             <tr><td colspan="5" class="mini">Aún no tienes servicios asignados. Pídele a la administradora que revise tus categorías.</td></tr>
@@ -34,11 +35,9 @@ export class MisServiciosViewComponent {
   private readonly auth = inject(AuthService);
   private readonly servicios = inject(ServiciosService);
   protected readonly porcentaje = COMISION * 100;
+  protected readonly soles = soles;
+  protected readonly comisionDe = comisionDe;
 
   protected readonly categorias = computed(() => this.auth.profesional()?.categorias ?? []);
   protected readonly mios = computed(() => this.servicios.activos().filter((s) => this.categorias().includes(s.cat)));
-
-  protected comision(precio: number): number {
-    return Math.round(precio * COMISION * 100) / 100;
-  }
 }

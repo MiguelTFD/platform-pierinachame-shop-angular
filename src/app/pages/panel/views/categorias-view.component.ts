@@ -1,14 +1,16 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { CategoriasService } from '../../../core/categorias.service';
+import { soles } from '../../../core/formato';
 import { Profesional, Servicio } from '../../../core/models';
+import { ProductosService } from '../../../core/productos.service';
 import { ProfesionalesService } from '../../../core/profesionales.service';
 import { ServiciosService } from '../../../core/servicios.service';
+import { leerValorEvento } from '../../../core/validadores';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 import { ServicioDrawerComponent } from '../servicio-drawer/servicio-drawer.component';
 
 /**
  * Categorías: cada tarjeta muestra quién la atiende y sus servicios con detalle.
- * Desde aquí se pueden agregar servicios a la categoría y marcar qué profesionales la hacen.
  */
 @Component({
   standalone: true,
@@ -25,8 +27,10 @@ import { ServicioDrawerComponent } from '../servicio-drawer/servicio-drawer.comp
 
     <div class="cat-lista">
       @for (c of categorias.lista(); track c) {
+        @let srvs = serviciosPorCat().get(c) ?? [];
+        @let pros = profesPorCat().get(c) ?? [];
+        @let prods = productosPorCat().get(c) ?? 0;
         <article class="cat-card" [class.abierta]="abierta() === c">
-          <!-- cabecera -->
           <div class="cat-head">
             @if (editando() === c) {
               <form class="filtros" (submit)="guardarNombre($event, c, nombre)">
@@ -37,11 +41,11 @@ import { ServicioDrawerComponent } from '../servicio-drawer/servicio-drawer.comp
             } @else {
               <button type="button" class="cat-titulo" (click)="alternarAbierta(c)" [attr.aria-expanded]="abierta() === c">
                 <h3>{{ c }}</h3>
-                <span class="mini">{{ plural(serviciosDe(c).length, 'servicio', 'servicios') }} ·
-                  {{ plural(profesDe(c).length, 'profesional', 'profesionales') }}</span>
+                <span class="mini">{{ plural(srvs.length, 'servicio', 'servicios') }} ·
+                  {{ plural(pros.length, 'profesional', 'profesionales') }}</span>
               </button>
               <div class="cat-avatares">
-                @for (p of profesDe(c); track p.id) {
+                @for (p of pros; track p.id) {
                   <app-avatar [nombre]="p.nombre" [foto]="p.foto" [tamano]="34" [attr.title]="p.nombre" />
                 }
               </div>
@@ -57,12 +61,11 @@ import { ServicioDrawerComponent } from '../servicio-drawer/servicio-drawer.comp
             }
           </div>
 
-          <!-- borrar: mover servicios o borrarlos -->
           @if (borrando() === c) {
             <div class="cat-borrar">
-              <p><b>"{{ c }}" tiene {{ plural(serviciosDe(c).length, 'servicio', 'servicios') }}.</b> ¿Qué hacemos con ellos?</p>
+              <p><b>"{{ c }}" tiene {{ resumenAsociados(srvs.length, prods) }}.</b> ¿Qué hacemos con ellos?</p>
               <div class="filtros">
-                <select class="campo" (change)="destino.set($any($event.target).value)" aria-label="Mover a la categoría">
+                <select class="campo" (change)="destino.set(leerValor($event))" aria-label="Mover a la categoría">
                   <option value="">Elige a qué categoría moverlos</option>
                   @for (otra of categorias.lista(); track otra) {
                     @if (otra !== c) { <option [value]="otra">{{ otra }}</option> }
@@ -79,17 +82,17 @@ import { ServicioDrawerComponent } from '../servicio-drawer/servicio-drawer.comp
             </div>
           }
 
-          <!-- detalle -->
           @if (abierta() === c) {
             <div class="cat-detalle">
               <h4>¿Quién la atiende?</h4>
               <div class="cat-grid">
                 @for (p of profesionales.lista(); track p.id) {
-                  <label class="cat-op" [class.on]="p.categorias.includes(c)">
-                    <input type="checkbox" [checked]="p.categorias.includes(c)" (change)="alternarProfesional(p, c)">
+                  @let marcada = p.categorias.includes(c);
+                  <label class="cat-op" [class.on]="marcada">
+                    <input type="checkbox" [checked]="marcada" (change)="alternarProfesional(p, c)">
                     <span class="cat-caja" aria-hidden="true"><i class="fa-solid fa-check"></i></span>
                     <span class="cat-txt fila-avatar"><app-avatar [nombre]="p.nombre" [foto]="p.foto" [tamano]="26" />{{ p.nombre }}</span>
-                    <span class="cat-si" aria-hidden="true">{{ p.categorias.includes(c) ? 'Sí' : 'No' }}</span>
+                    <span class="cat-si" aria-hidden="true">{{ marcada ? 'Sí' : 'No' }}</span>
                   </label>
                 }
               </div>
@@ -98,11 +101,11 @@ import { ServicioDrawerComponent } from '../servicio-drawer/servicio-drawer.comp
                 <h4>Servicios</h4>
                 <button class="btn-sm btn-ghost" type="button" (click)="abrirServicio(null, c)"><i class="fa-solid fa-plus"></i> Agregar servicio</button>
               </div>
-              @for (s of serviciosDe(c); track s.id) {
+              @for (s of srvs; track s.id) {
                 <div class="cat-servicio">
                   <div>
                     <b>{{ s.nombre }}</b>
-                    <span class="mini">{{ s.dur }} min · S/ {{ s.precio }}{{ s.desc ? ' · ' + s.desc : '' }}</span>
+                    <span class="mini">{{ s.dur }} min · {{ soles(s.precio) }}{{ s.desc ? ' · ' + s.desc : '' }}</span>
                   </div>
                   <span class="tag" [class.on]="s.activo" [class.off]="!s.activo">{{ s.activo ? 'Activo' : 'Inactivo' }}</span>
                   <button class="icon-btn" type="button" [attr.aria-label]="'Editar ' + s.nombre" (click)="abrirServicio(s, c)"><i class="fa-solid fa-pen"></i></button>
@@ -130,12 +133,13 @@ export class CategoriasViewComponent {
   protected readonly categorias = inject(CategoriasService);
   protected readonly servicios = inject(ServiciosService);
   protected readonly profesionales = inject(ProfesionalesService);
+  private readonly productos = inject(ProductosService);
+  protected readonly soles = soles;
+  protected readonly leerValor = leerValorEvento;
 
   protected readonly editando = signal('');
   protected readonly abierta = signal('');
   protected readonly mensaje = signal('');
-
-  /** Categoría que se está por borrar y a dónde mover sus servicios */
   protected readonly borrando = signal('');
   protected readonly destino = signal('');
 
@@ -143,23 +147,51 @@ export class CategoriasViewComponent {
   protected readonly servicio = signal<Servicio | null>(null);
   protected readonly categoriaServicio = signal('');
 
-  protected serviciosDe(c: string): Servicio[] {
-    return this.servicios.lista().filter((s) => s.cat === c);
-  }
+  protected readonly serviciosPorCat = computed(() => {
+    const mapa = new Map<string, Servicio[]>();
+    for (const s of this.servicios.lista()) {
+      const lista = mapa.get(s.cat) ?? [];
+      lista.push(s);
+      mapa.set(s.cat, lista);
+    }
+    return mapa;
+  });
 
-  protected profesDe(c: string): Profesional[] {
-    return this.profesionales.lista().filter((p) => p.categorias.includes(c));
-  }
+  protected readonly profesPorCat = computed(() => {
+    const mapa = new Map<string, Profesional[]>();
+    for (const p of this.profesionales.lista()) {
+      for (const c of p.categorias) {
+        const lista = mapa.get(c) ?? [];
+        lista.push(p);
+        mapa.set(c, lista);
+      }
+    }
+    return mapa;
+  });
+
+  protected readonly productosPorCat = computed(() => {
+    const mapa = new Map<string, number>();
+    for (const p of this.productos.lista()) {
+      mapa.set(p.categoria, (mapa.get(p.categoria) ?? 0) + 1);
+    }
+    return mapa;
+  });
 
   protected plural(n: number, uno: string, varios: string): string {
     return `${n} ${n === 1 ? uno : varios}`;
+  }
+
+  protected resumenAsociados(numServicios: number, numProductos: number): string {
+    const partes: string[] = [];
+    if (numServicios) partes.push(this.plural(numServicios, 'servicio', 'servicios'));
+    if (numProductos) partes.push(this.plural(numProductos, 'producto', 'productos'));
+    return partes.join(' y ');
   }
 
   protected alternarAbierta(c: string): void {
     this.abierta.update((a) => (a === c ? '' : c));
   }
 
-  /** Marca / desmarca que esa profesional hace esta categoría */
   protected alternarProfesional(p: Profesional, c: string): void {
     const categorias = p.categorias.includes(c) ? p.categorias.filter((x) => x !== c) : [...p.categorias, c];
     this.profesionales.actualizar(p.id, { categorias });
@@ -186,9 +218,10 @@ export class CategoriasViewComponent {
     }
   }
 
-  /** Tacho: si la categoría tiene servicios, pregunta si moverlos o borrarlos */
   protected eliminar(c: string): void {
-    if (this.serviciosDe(c).length) {
+    const srvs = this.serviciosPorCat().get(c)?.length ?? 0;
+    const prods = this.productosPorCat().get(c) ?? 0;
+    if (srvs || prods) {
       this.borrando.set(c);
       this.destino.set('');
       return;
@@ -196,9 +229,9 @@ export class CategoriasViewComponent {
     if (window.confirm(`¿Eliminar la categoría "${c}"?`)) this.categorias.eliminar(c);
   }
 
-  /** moverA = '' borra sus servicios; si no, los pasa a esa categoría */
   protected confirmarBorrado(c: string, moverA: string): void {
-    if (!moverA && !window.confirm(`Se borrarán "${c}" y sus ${this.serviciosDe(c).length} servicios. ¿Continuar?`)) return;
+    const srvs = this.serviciosPorCat().get(c)?.length ?? 0;
+    if (!moverA && !window.confirm(`Se borrarán "${c}" y sus ${srvs} servicios. ¿Continuar?`)) return;
     this.categorias.eliminar(c, moverA);
     if (moverA) this.abierta.set(moverA);
     else if (this.abierta() === c) this.abierta.set('');

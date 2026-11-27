@@ -1,13 +1,13 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CitasService } from '../../../core/citas.service';
-import { HORARIOS, fechaLarga, horaAMPM, hoyISO, minutos, sumarDias } from '../../../core/fechas';
+import { HORARIOS, MINUTO_APERTURA, PASO_MINUTOS, fechaLarga, horaAMPM, hoyISO, minutos, sumarDias } from '../../../core/fechas';
 import { Cita } from '../../../core/models';
 import { ProfesionalesService } from '../../../core/profesionales.service';
+import { leerValorEvento } from '../../../core/validadores';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 import { CitaDrawerComponent } from '../drawers/cita-drawer.component';
 
-const ALTO_FILA = 34;      // px por cada media hora
-const INICIO = 9 * 60;     // 9:00
+const ALTO_FILA = 34;
 
 /** Agenda del día: una columna por profesional y las citas como bloques */
 @Component({
@@ -39,9 +39,9 @@ const INICIO = 9 * 60;     // 9:00
         </div>
         @for (p of profesionales.activas(); track p.id) {
           <div class="agenda-col" [style.background-size]="'100% ' + alto + 'px'">
-            @for (c of dePro(p.id); track c.id) {
+            @for (c of citasPorPro().get(p.id) ?? []; track c.id) {
               <button type="button" [class]="'agenda-cita estado-' + c.estado"
-                      [style.top.px]="top(c)" [style.height.px]="alto * c.duracion / 30 - 3" (click)="abrir(c)">
+                      [style.top.px]="top(c)" [style.height.px]="altoBloque(c)" (click)="abrir(c)">
                 <b>{{ horaAMPM(c.hora) }} · {{ c.servicio }}</b>
                 <span>{{ c.nombre }}</span>
               </button>
@@ -72,12 +72,22 @@ export class AgendaViewComponent {
   protected readonly delDia = computed(() =>
     this.citas.lista().filter((c) => c.fecha === this.fecha() && c.estado !== 'cancelada'));
 
-  protected dePro(id: string): Cita[] {
-    return this.delDia().filter((c) => c.profesionalId === id);
-  }
+  protected readonly citasPorPro = computed(() => {
+    const mapa = new Map<string, Cita[]>();
+    for (const c of this.delDia()) {
+      const lista = mapa.get(c.profesionalId) ?? [];
+      lista.push(c);
+      mapa.set(c.profesionalId, lista);
+    }
+    return mapa;
+  });
 
   protected top(c: Cita): number {
-    return ((minutos(c.hora) - INICIO) / 30) * ALTO_FILA + 1;
+    return ((minutos(c.hora) - MINUTO_APERTURA) / PASO_MINUTOS) * ALTO_FILA + 1;
+  }
+
+  protected altoBloque(c: Cita): number {
+    return (ALTO_FILA * c.duracion) / PASO_MINUTOS - 3;
   }
 
   protected mover(dias: number): void {
@@ -85,7 +95,7 @@ export class AgendaViewComponent {
   }
 
   protected elegir(e: Event): void {
-    const v = (e.target as HTMLInputElement).value;
+    const v = leerValorEvento(e);
     if (v) this.fecha.set(v);
   }
 

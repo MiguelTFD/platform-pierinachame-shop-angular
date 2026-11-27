@@ -10,14 +10,13 @@
         <h3>Pierina Chame Studio</h3>
         <ul class="contact-details-list">
           <li><span>📍</span>
-            <a href="https://www.google.com/maps/place/Avenida+Francisco+Irazola,+Satipo+12261/@-11.255,-74.6374,17z"
-               target="_blank" rel="noopener" style="color: inherit; text-decoration: underline;">Av. Francisco Irazola, Satipo</a></li>
+            <a [href]="mapsUrl" target="_blank" rel="noopener" style="color: inherit; text-decoration: underline;">{{ direccion }}</a></li>
           <li><span>📞</span>
-            <a [href]="'https://wa.me/' + whatsapp" target="_blank" rel="noopener"
+            <a [href]="whatsappUrl" target="_blank" rel="noopener"
                style="color: inherit; text-decoration: underline;">{{ whatsappTexto }}</a></li>
-          <li><span>🕒</span> Lunes a Sábado de 09:00 a.m. a 9:00 p.m.</li>
+          <li><span>🕒</span> {{ horario }}</li>
         </ul>
-        <a [href]="'https://wa.me/' + whatsapp" target="_blank" rel="noopener" class="btn primary"
+        <a [href]="whatsappUrl" target="_blank" rel="noopener" class="btn primary"
            style="margin-top: 10px;">Escribir a WhatsApp</a>
       </div>
 

@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CategoriasService } from '../../../core/categorias.service';
+import { soles } from '../../../core/formato';
 import { Servicio } from '../../../core/models';
 import { ServiciosService } from '../../../core/servicios.service';
 import { ProfesionalesService } from '../../../core/profesionales.service';
@@ -16,6 +17,7 @@ export class ServiciosViewComponent {
   protected readonly srv = inject(ServiciosService);
   private readonly profesionales = inject(ProfesionalesService);
   private readonly categorias = inject(CategoriasService);
+  protected readonly soles = soles;
 
 
   protected readonly filtro = signal('');
@@ -57,8 +59,8 @@ export class ServiciosViewComponent {
     }
   }
 
-  protected servicioEnCajon(): Servicio | null {
+  protected readonly servicioEnCajon = computed<Servicio | null>(() => {
     const e = this.editando();
     return e && e !== 'nuevo' ? e : null;
-  }
+  });
 }

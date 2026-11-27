@@ -1,14 +1,9 @@
-<div class="drawer-bg" [class.open]="abierto" (click)="cerrar.emit()"></div>
-
-<aside class="drawer" [class.open]="abierto" [attr.aria-hidden]="!abierto" aria-labelledby="drawer-titulo">
-  <div class="drawer-head">
-    <h2 id="drawer-titulo">{{ servicio ? 'Editar servicio' : 'Nuevo servicio' }}</h2>
-    <button class="icon-btn" type="button" aria-label="Cerrar" (click)="cerrar.emit()">
-      <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-    </button>
-  </div>
-
-  <!-- ngNativeValidate: el navegador muestra sus avisos de "campo obligatorio", como en tu versión HTML -->
+<app-drawer
+  [abierto]="abierto"
+  [titulo]="servicio ? 'Editar servicio' : 'Nuevo servicio'"
+  formId="srv-form"
+  textoGuardar="Guardar servicio"
+  (cerrar)="cerrar.emit()">
   <form id="srv-form" ngNativeValidate [formGroup]="form" (ngSubmit)="enviar()">
     <div class="f">
       <label for="s-nombre">Nombre del servicio</label>
@@ -38,9 +33,4 @@
     </div>
     <label class="check"><input type="checkbox" formControlName="activo"><span>Servicio activo</span></label>
   </form>
-
-  <div class="drawer-foot">
-    <button type="button" class="btn-sm btn-ghost" (click)="cerrar.emit()">Cancelar</button>
-    <button type="submit" form="srv-form" class="btn-sm">Guardar servicio</button>
-  </div>
-</aside>
+</app-drawer>

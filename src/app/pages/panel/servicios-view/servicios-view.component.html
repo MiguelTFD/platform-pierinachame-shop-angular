@@ -30,7 +30,7 @@
             <td data-label="Servicio"><b>{{ s.nombre }}</b><br><span style="color:var(--muted);font-size:13px">{{ s.id }}</span></td>
             <td data-label="Categoría">{{ s.cat }}</td>
             <td data-label="Duración">{{ s.dur }} min</td>
-            <td data-label="Precio">S/ {{ s.precio }}</td>
+            <td data-label="Precio">{{ soles(s.precio) }}</td>
             <td data-label="Profesionales">{{ quienes(s.cat) }}</td>
             <td data-label="Estado"><span class="tag" [class.on]="s.activo" [class.off]="!s.activo">{{ s.activo ? 'Activo' : 'Inactivo' }}</span></td>
             <td class="acc">

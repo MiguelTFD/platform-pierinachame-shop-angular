@@ -1,19 +1,22 @@
+import { DOCUMENT } from '@angular/common';
 import {
-  Component, ElementRef, EventEmitter, HostListener, Input, OnChanges, Output, SimpleChanges, inject, viewChild
+  Component, DestroyRef, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, viewChild
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Servicio } from '../../../core/models';
 import { CategoriasService } from '../../../core/categorias.service';
+import { Servicio } from '../../../core/models';
+import { noSoloEspacios } from '../../../core/validadores';
+import { DrawerComponent } from '../../../shared/drawer/drawer.component';
+
+const RETRASO_FOCO_MS = 120;
 
 /**
  * Cajón lateral para crear o editar un servicio.
- * @Input  → recibe si está abierto, el servicio a editar y el código.
- * @Output → avisa al padre cuando se guarda o se cierra.
  */
 @Component({
   standalone: true,
   selector: 'app-servicio-drawer',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, DrawerComponent],
   templateUrl: './servicio-drawer.component.html'
 })
 export class ServicioDrawerComponent implements OnChanges {
@@ -27,11 +30,13 @@ export class ServicioDrawerComponent implements OnChanges {
   @Output() cerrar = new EventEmitter<void>();
 
   protected readonly categorias = inject(CategoriasService);
+  private readonly document = inject(DOCUMENT);
   private readonly inputNombre = viewChild.required<ElementRef<HTMLInputElement>>('inputNombre');
   private ultimoFoco: HTMLElement | null = null;
+  private temporizadorFoco?: ReturnType<typeof setTimeout>;
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    nombre: ['', [Validators.required, Validators.maxLength(60)]],
+    nombre: ['', [Validators.required, noSoloEspacios, Validators.maxLength(60)]],
     cat: ['', Validators.required],
     dur: [60, [Validators.required, Validators.min(5)]],
     precio: [0, [Validators.required, Validators.min(0)]],
@@ -39,9 +44,13 @@ export class ServicioDrawerComponent implements OnChanges {
     activo: [true]
   });
 
-  /** Ciclo de vida: se ejecuta cada vez que cambia un @Input */
+  constructor() {
+    inject(DestroyRef).onDestroy(() => clearTimeout(this.temporizadorFoco));
+  }
+
   ngOnChanges(cambios: SimpleChanges): void {
     if (!cambios['abierto']) return;
+    clearTimeout(this.temporizadorFoco);
 
     if (this.abierto) {
       const s = this.servicio;
@@ -49,16 +58,11 @@ export class ServicioDrawerComponent implements OnChanges {
         nombre: s?.nombre ?? '', cat: s?.cat ?? this.categoriaInicial, dur: s?.dur ?? 60, precio: s?.precio ?? 0,
         desc: s?.desc ?? '', activo: s?.activo ?? true
       });
-      this.ultimoFoco = document.activeElement as HTMLElement | null;
-      setTimeout(() => this.inputNombre().nativeElement.focus(), 120);
-    } else if (this.ultimoFoco && document.contains(this.ultimoFoco)) {
+      this.ultimoFoco = this.document.activeElement as HTMLElement | null;
+      this.temporizadorFoco = setTimeout(() => this.inputNombre().nativeElement.focus(), RETRASO_FOCO_MS);
+    } else if (this.ultimoFoco && this.document.contains(this.ultimoFoco)) {
       this.ultimoFoco.focus();
     }
-  }
-
-  @HostListener('window:keydown.escape')
-  alPresionarEscape(): void {
-    if (this.abierto) this.cerrar.emit();
   }
 
   protected enviar(): void {

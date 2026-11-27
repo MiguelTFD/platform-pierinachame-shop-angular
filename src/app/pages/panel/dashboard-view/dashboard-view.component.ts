@@ -2,11 +2,10 @@ import { Component, computed, inject } from '@angular/core';
 import { AuthService } from '../../../core/auth.service';
 import { CitasService } from '../../../core/citas.service';
 import { fechaCorta, horaAMPM, hoyISO, inicioSemana, sumarDias } from '../../../core/fechas';
-import { soles } from '../../../core/formato';
+import { comisionDe, compararCitaCronologica, soles } from '../../../core/formato';
 import { Cita } from '../../../core/models';
 import { ProductosService } from '../../../core/productos.service';
 import { ProfesionalesService } from '../../../core/profesionales.service';
-import { COMISION } from '../../../data/usuarios.data';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 
 /** Inicio del panel. La administradora ve todo el estudio; cada profesional, solo lo suyo. */
@@ -92,7 +91,7 @@ export class DashboardViewComponent {
     const limite = sumarDias(this.hoy, 7);
     return this.visibles()
       .filter((c) => c.fecha > this.hoy && c.fecha <= limite)
-      .sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora))
+      .sort(compararCitaCronologica)
       .slice(0, 8);
   });
 
@@ -113,7 +112,7 @@ export class DashboardViewComponent {
     const id = this.auth.sesion()?.profesionalId ?? '';
     return this.visibles()
       .filter((c) => c.estado === 'atendida' && c.fecha.startsWith(mes) && c.profesionalId === id)
-      .reduce((t, c) => t + c.precio * COMISION, 0);
+      .reduce((t, c) => t + comisionDe(c.precio), 0);
   });
 
   /** "Te toca a ti" para la trabajadora, o el nombre de quien la atiende */
