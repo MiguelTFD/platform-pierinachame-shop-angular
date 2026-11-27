@@ -29,7 +29,9 @@
       }
 
       <div class="confirm-actions">
-        <a [href]="enlaceWhatsapp()" target="_blank" rel="noopener" class="btn primary">Confirmar por WhatsApp →</a>
+        @if (enlaceWhatsapp(); as wa) {
+          <a [href]="wa" target="_blank" rel="noopener" class="btn primary">Confirmar por WhatsApp →</a>
+        }
         <a routerLink="/" class="btn">Volver a la página</a>
       </div>
     </div>

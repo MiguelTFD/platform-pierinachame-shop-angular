@@ -1,14 +1,18 @@
-import { Component, computed, inject, signal } from '@angular/core';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators, AbstractControl, ValidationErrors } from '@angular/forms';
+import { Component, computed, effect, inject, signal } from '@angular/core';
+import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { CitasService } from '../../../../core/citas.service';
 import {
-  HORARIOS, HORA_CIERRE, fechaLarga, horaActual, horaAMPM, hoyISO, minutos, nombreDia, nombreMes, proximosDiasAbiertos, deISO
+  HORARIOS, MINUTO_CIERRE, deISO, fechaLarga, hora12SinSufijo, horaAMPM, horaActual, hoyISO, minutos,
+  nombreDia, nombreMes, proximosDiasAbiertos,
 } from '../../../../core/fechas';
-import { Profesional } from '../../../../core/models';
+import { ModoCita, Profesional, SERVICIO_ASESORIA } from '../../../../core/models';
 import { ProfesionalesService } from '../../../../core/profesionales.service';
 import { ServiciosService } from '../../../../core/servicios.service';
-import { HORARIO, MAPS_URL } from '../../../../data/sitio.data';
+import {
+  PATRON_CELULAR, PATRON_NOMBRE, leerValorEvento, noSoloEspacios, validarCelular,
+} from '../../../../core/validadores';
+import { DIRECCION, HORARIO, MAPS_URL } from '../../../../data/sitio.data';
 import { RevealDirective } from '../../../../shared/reveal.directive';
 
 type EstadoAsiento = 'libre' | 'ocupado' | 'pasado';
@@ -19,15 +23,8 @@ interface Asiento {
   estado: EstadoAsiento;
 }
 
-const ASESORIA = 'Aún no lo sé · quiero asesoría';
-
-function validarCelular(c: AbstractControl): ValidationErrors | null {
-  const num = String(c.value ?? '');
-  if (num.length !== 9) return null;
-  if (!num.startsWith('9')) return { celular: 'El celular debe empezar con 9.' };
-  const falso = /^(\d)\1+$/.test(num) || ['123456789', '987654321', '912345678', '998877665'].includes(num);
-  return falso ? { celular: 'Ingresa un número de celular real.' } : null;
-}
+const DIAS_VISIBLES = 12;
+const DURACION_ASESORIA_MIN = 60;
 
 /**
  * Formulario de reserva con horario "tipo cine":
@@ -50,25 +47,23 @@ export class BookingComponent {
   private readonly router = inject(Router);
 
   protected readonly mapsUrl = MAPS_URL;
+  protected readonly direccion = DIRECCION;
   protected readonly horario = HORARIO;
-  protected readonly asesoria = ASESORIA;
-  protected readonly dias = proximosDiasAbiertos(12);
+  protected readonly asesoria = SERVICIO_ASESORIA;
+  protected readonly dias = proximosDiasAbiertos(DIAS_VISIBLES);
 
-  protected readonly modo = signal<'Cita para un servicio' | 'Solicitar evaluación'>('Cita para un servicio');
-  protected readonly servicio = signal(ASESORIA);
+  protected readonly modo = signal<ModoCita>('Cita para un servicio');
+  protected readonly servicio = signal(SERVICIO_ASESORIA);
   protected readonly dia = signal(this.dias[0]);
   protected readonly hora = signal('');
   protected readonly enviado = signal(false);
   protected readonly errorReserva = signal('');
 
   protected readonly form = this.fb.group({
-    nombre: ['', [Validators.required, Validators.pattern(/^[A-Za-zÁÉÍÓÚáéíóúÑñ\s]+$/)]],
-    celular: ['', [Validators.required, Validators.pattern(/^[0-9]{9}$/), validarCelular]]
+    nombre: ['', [Validators.required, noSoloEspacios, Validators.pattern(PATRON_NOMBRE)]],
+    celular: ['', [Validators.required, Validators.pattern(PATRON_CELULAR), validarCelular]]
   });
 
-  /* ---------- lo que se calcula solo (computed) ---------- */
-
-  /** Servicios activos agrupados por categoría para el <select> */
   protected readonly grupos = computed(() => {
     const mapa = new Map<string, string[]>();
     this.serviciosSrv.activos().forEach((s) => mapa.set(s.cat, [...(mapa.get(s.cat) ?? []), s.nombre]));
@@ -76,26 +71,23 @@ export class BookingComponent {
   });
 
   private readonly servicioElegido = computed(() => this.serviciosSrv.porNombre(this.servicio()));
-  protected readonly duracion = computed(() => this.servicioElegido()?.dur ?? 60);
+  protected readonly duracion = computed(() => this.servicioElegido()?.dur ?? DURACION_ASESORIA_MIN);
 
-  /** Las trabajadoras que hacen ese servicio (no se muestran a la clienta) */
   protected readonly candidatas = computed<Profesional[]>(() =>
     this.profesionales.deCategoria(this.servicioElegido()?.cat ?? ''));
 
-  /** Los "asientos" del cine: cada horario con su estado */
   protected readonly franjas = computed(() => {
     const dia = this.dia();
     const dur = this.duracion();
     const ahora = dia === hoyISO() ? horaActual() : '';
     const candidatas = this.candidatas();
-    this.citas.lista(); // para que se recalcule cuando cambian las citas
+    this.citas.lista();
 
     const asientos: Asiento[] = HORARIOS.map((hora) => {
       let estado: EstadoAsiento = 'libre';
       if (ahora && hora <= ahora) estado = 'pasado';
-      else if (minutos(hora) + dur > minutos(HORA_CIERRE) || !this.citas.hayLibre(candidatas, dia, hora, dur)) estado = 'ocupado';
-      const [h, m] = hora.split(':').map(Number);
-      return { hora, texto: `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`, estado };
+      else if (minutos(hora) + dur > MINUTO_CIERRE || !this.citas.hayLibre(candidatas, dia, hora, dur)) estado = 'ocupado';
+      return { hora, texto: hora12SinSufijo(hora), estado };
     });
 
     return [
@@ -109,57 +101,59 @@ export class BookingComponent {
 
   protected readonly resumen = computed(() => {
     if (!this.hora()) return '';
-    return `${this.servicio() === ASESORIA ? 'Asesoría' : this.servicio()} · ${fechaLarga(this.dia())} · ${horaAMPM(this.hora())}`;
+    const etiqueta = this.servicio() === SERVICIO_ASESORIA ? 'Asesoría' : this.servicio();
+    return `${etiqueta} · ${fechaLarga(this.dia())} · ${horaAMPM(this.hora())}`;
   });
 
-  /* ---------- ayudas para el HTML ---------- */
-  protected nombreDia = nombreDia;
-  protected nombreMes = nombreMes;
+  protected readonly nombreDia = nombreDia;
+  protected readonly nombreMes = nombreMes;
+
+  constructor() {
+    effect(() => {
+      const h = this.hora();
+      if (!h) return;
+      const sigueLibre = this.franjas().some((f) => f.asientos.some((a) => a.hora === h && a.estado === 'libre'));
+      if (!sigueLibre) this.hora.set('');
+    });
+  }
+
   protected numeroDia(iso: string): number {
     return deISO(iso).getDate();
   }
 
-  /* ---------- acciones ---------- */
-
   protected elegirServicio(e: Event): void {
-    this.servicio.set((e.target as HTMLSelectElement).value);
-    this.revisarHora();
+    this.servicio.set(leerValorEvento(e));
   }
 
   protected elegirDia(iso: string): void {
     this.dia.set(iso);
-    this.revisarHora();
   }
 
   protected elegirHora(a: Asiento): void {
     if (a.estado === 'libre') this.hora.set(a.hora);
   }
 
-  /** Si el horario elegido ya no está libre, se borra */
-  private revisarHora(): void {
-    const h = this.hora();
-    const sigueLibre = this.franjas().some((f) => f.asientos.some((a) => a.hora === h && a.estado === 'libre'));
-    if (!sigueLibre) this.hora.set('');
-  }
-
-  /* solo letras en el nombre / solo 9 números en el celular */
   protected limpiarNombre(e: Event): void {
-    const input = e.target as HTMLInputElement;
-    const limpio = input.value.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ\s]/g, '');
-    if (limpio !== input.value) this.form.controls.nombre.setValue(limpio);
+    const valor = leerValorEvento(e);
+    const limpio = valor.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ\s]/g, '');
+    if (limpio !== valor) this.form.controls.nombre.setValue(limpio);
   }
 
   protected limpiarCelular(e: Event): void {
-    const input = e.target as HTMLInputElement;
-    const limpio = input.value.replace(/[^0-9]/g, '').slice(0, 9);
-    if (limpio !== input.value) this.form.controls.celular.setValue(limpio);
+    const valor = leerValorEvento(e);
+    const limpio = valor.replace(/[^0-9]/g, '').slice(0, 9);
+    if (limpio !== valor) this.form.controls.celular.setValue(limpio);
   }
 
   protected error(campo: 'nombre' | 'celular'): string {
     const c = this.form.controls[campo];
     if (!c.errors || !(c.touched || this.enviado())) return '';
-    if (c.errors['required']) return campo === 'nombre' ? 'Escribe tu nombre.' : 'Escribe tu WhatsApp.';
-    if (c.errors['pattern']) return campo === 'nombre' ? 'Solo se permiten letras.' : 'Debe tener exactamente 9 números.';
+    if (c.errors['required'] || c.errors['soloEspacios']) {
+      return campo === 'nombre' ? 'Escribe tu nombre.' : 'Escribe tu WhatsApp.';
+    }
+    if (c.errors['pattern']) {
+      return campo === 'nombre' ? 'Solo se permiten letras.' : 'Debe tener exactamente 9 números.';
+    }
     return c.errors['celular'] ?? '';
   }
 

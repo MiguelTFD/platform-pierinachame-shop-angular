@@ -11,6 +11,7 @@ export interface ResumenClienta {
   celular: string;
   visitas: number;
   ultima: string;
+  proxima: string;
   gastado: number;
 }
 
@@ -44,15 +45,30 @@ export function agruparIngresos(citas: Cita[], clave: (c: Cita) => string): Barr
   return normalizarBarras(ordenado);
 }
 
-export function resumirClientas(citas: Cita[]): ResumenClienta[] {
+export function resumirClientas(citas: Cita[], hoy: string): ResumenClienta[] {
   const mapa = new Map<string, ResumenClienta>();
   for (const c of citas) {
     const clave = c.celular || c.nombre;
-    const actual = mapa.get(clave) ?? { nombre: c.nombre, celular: c.celular, visitas: 0, ultima: '', gastado: 0 };
-    actual.visitas += 1;
-    if (c.fecha > actual.ultima) actual.ultima = c.fecha;
-    if (c.pago) actual.gastado += c.pago.monto;
+    const actual = mapa.get(clave) ?? {
+      nombre: c.nombre,
+      celular: c.celular,
+      visitas: 0,
+      ultima: '',
+      proxima: '',
+      gastado: 0,
+    };
+
+    if (c.estado === 'atendida') {
+      actual.visitas += 1;
+      actual.gastado += c.pago?.monto ?? 0;
+      if (c.fecha > actual.ultima) actual.ultima = c.fecha;
+    }
+    if (c.fecha >= hoy && c.estado !== 'cancelada' && c.estado !== 'atendida'
+      && (!actual.proxima || c.fecha < actual.proxima)) {
+      actual.proxima = c.fecha;
+    }
+    actual.nombre = c.nombre;
     mapa.set(clave, actual);
   }
-  return [...mapa.values()].sort((a, b) => b.visitas - a.visitas || b.gastado - a.gastado);
+  return [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
 }

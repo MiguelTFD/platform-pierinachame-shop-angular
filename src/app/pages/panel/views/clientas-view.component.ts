@@ -1,17 +1,10 @@
-import { Component, Input, computed, inject, signal } from '@angular/core';
-import { CitasService } from '../../../core/citas.service';
-import { fechaCorta, hoyISO } from '../../../core/fechas';
-import { soles } from '../../../core/formato';
+import { Component, computed, inject, input, signal } from '@angular/core';
 import { AuthService } from '../../../core/auth.service';
-
-interface Clienta {
-  nombre: string;
-  celular: string;
-  visitas: number;
-  ultima: string;
-  proxima: string;
-  gastado: number;
-}
+import { CitasService } from '../../../core/citas.service';
+import { ResumenClienta, resumirClientas } from '../../../core/estadisticas';
+import { fechaCorta, hoyISO } from '../../../core/fechas';
+import { enlaceWhatsappPeru, soles } from '../../../core/formato';
+import { leerValorEvento } from '../../../core/validadores';
 
 /** Clientas (salen de las citas). La trabajadora solo ve las de sus categorías. */
 @Component({
@@ -19,7 +12,7 @@ interface Clienta {
   selector: 'app-clientas-view',
   template: `
     <div class="bar">
-      <input class="campo" type="search" placeholder="Buscar por nombre o celular" (input)="texto.set($any($event.target).value)">
+      <input class="campo" type="search" placeholder="Buscar por nombre o celular" (input)="texto.set(leerValor($event))">
       <p>{{ filtradas().length }} clientas</p>
     </div>
 
@@ -35,7 +28,7 @@ interface Clienta {
               <td data-label="Próxima cita">{{ c.proxima ? fechaCorta(c.proxima) : '—' }}</td>
               <td data-label="Total">{{ soles(c.gastado) }}</td>
               <td class="acc">
-                <a class="icon-btn" [href]="'https://wa.me/51' + c.celular" target="_blank" rel="noopener" [attr.aria-label]="'WhatsApp a ' + c.nombre">
+                <a class="icon-btn" [href]="whatsapp(c.celular)" target="_blank" rel="noopener" [attr.aria-label]="'WhatsApp a ' + c.nombre">
                   <i class="fa-brands fa-whatsapp"></i>
                 </a>
               </td>
@@ -50,31 +43,19 @@ interface Clienta {
 })
 export class ClientasViewComponent {
   /** true en "Mis clientas" de la profesional */
-  @Input() soloMias = false;
+  readonly soloMias = input(false);
 
   private readonly citas = inject(CitasService);
   private readonly auth = inject(AuthService);
   protected readonly fechaCorta = fechaCorta;
   protected readonly soles = soles;
+  protected readonly whatsapp = enlaceWhatsappPeru;
+  protected readonly leerValor = leerValorEvento;
   protected readonly texto = signal('');
 
-  private readonly clientas = computed<Clienta[]>(() => {
-    const hoy = hoyISO();
-    const mapa = new Map<string, Clienta>();
-    this.citas.lista()
-      .filter((c) => !this.soloMias || this.auth.puedeVer(c))
-      .forEach((c) => {
-        const k = mapa.get(c.celular) ?? { nombre: c.nombre, celular: c.celular, visitas: 0, ultima: '', proxima: '', gastado: 0 };
-        if (c.estado === 'atendida') {
-          k.visitas++;
-          k.gastado += c.pago?.monto ?? 0;
-          if (c.fecha > k.ultima) k.ultima = c.fecha;
-        }
-        if (c.fecha >= hoy && c.estado !== 'cancelada' && c.estado !== 'atendida' && (!k.proxima || c.fecha < k.proxima)) k.proxima = c.fecha;
-        k.nombre = c.nombre;
-        mapa.set(c.celular, k);
-      });
-    return [...mapa.values()].sort((a, b) => a.nombre.localeCompare(b.nombre));
+  private readonly clientas = computed<ResumenClienta[]>(() => {
+    const visibles = this.citas.lista().filter((c) => !this.soloMias() || this.auth.puedeVer(c));
+    return resumirClientas(visibles, hoyISO());
   });
 
   protected readonly filtradas = computed(() => {

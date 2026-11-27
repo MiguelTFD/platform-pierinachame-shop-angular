@@ -5,6 +5,7 @@ import { redimensionarImagen } from '../../../core/imagen';
 import { Profesional } from '../../../core/models';
 import { ProfesionalesService } from '../../../core/profesionales.service';
 import { UsuariosService } from '../../../core/usuarios.service';
+import { PATRON_CELULAR_PERU, noSoloEspacios } from '../../../core/validadores';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
 
@@ -45,7 +46,7 @@ import { DrawerComponent } from '../../../shared/drawer/drawer.component';
           </div>
           <div class="f">
             <label for="p-cel">Celular</label>
-            <input id="p-cel" formControlName="celular" maxlength="9" inputmode="numeric" placeholder="9XXXXXXXX">
+            <input id="p-cel" formControlName="celular" pattern="9[0-9]{8}" maxlength="9" inputmode="numeric" placeholder="9XXXXXXXX">
           </div>
         </div>
 
@@ -86,9 +87,9 @@ export class ProfesionalDrawerComponent implements OnChanges {
   protected readonly errorFoto = signal('');
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    nombre: ['', Validators.required],
-    especialidad: ['', Validators.required],
-    celular: [''],
+    nombre: ['', [Validators.required, noSoloEspacios]],
+    especialidad: ['', [Validators.required, noSoloEspacios]],
+    celular: ['', Validators.pattern(PATRON_CELULAR_PERU)],
     activo: [true]
   });
 

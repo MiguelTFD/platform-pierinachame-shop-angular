@@ -1,7 +1,10 @@
-import { Component, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { Component, DestroyRef, ElementRef, inject, signal, viewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+
+const PAUSA_VALIDACION_MS = 650;
 
 /** Inicio de sesión (antes: login.html + js/login.js) */
 @Component({
@@ -15,6 +18,9 @@ export class LoginComponent {
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly destroyRef = inject(DestroyRef);
+
+  protected readonly anio = new Date().getFullYear();
 
   protected readonly form = this.fb.group({
     email: ['', [Validators.required, Validators.pattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)]],
@@ -31,10 +37,14 @@ export class LoginComponent {
 
   private readonly inputEmail = viewChild.required<ElementRef<HTMLInputElement>>('inputEmail');
   private readonly inputClave = viewChild.required<ElementRef<HTMLInputElement>>('inputClave');
+  private temporizador?: ReturnType<typeof setTimeout>;
 
   constructor() {
-    // al escribir de nuevo, se borra el mensaje de error general
-    this.form.valueChanges.subscribe(() => this.errorGeneral.set(''));
+    this.form.valueChanges
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe(() => this.errorGeneral.set(''));
+
+    this.destroyRef.onDestroy(() => clearTimeout(this.temporizador));
   }
 
   protected errorEmail(): string {
@@ -65,8 +75,8 @@ export class LoginComponent {
     const { email, clave, recordar } = this.form.getRawValue();
     this.cargando.set(true);
 
-    // pequeña pausa para que se note que está validando (luego aquí irá el servidor)
-    setTimeout(() => {
+    clearTimeout(this.temporizador);
+    this.temporizador = setTimeout(() => {
       const sesion = this.auth.login(email, clave, recordar);
       if (!sesion) {
         this.cargando.set(false);
@@ -76,6 +86,6 @@ export class LoginComponent {
       }
       this.entrando.set(true);
       this.router.navigateByUrl('/panel');
-    }, 650);
+    }, PAUSA_VALIDACION_MS);
   }
 }

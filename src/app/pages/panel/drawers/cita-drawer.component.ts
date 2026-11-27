@@ -2,10 +2,14 @@ import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, injec
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CitasService } from '../../../core/citas.service';
 import { HORARIOS, horaAMPM, hoyISO } from '../../../core/fechas';
-import { Cita, EstadoCita } from '../../../core/models';
+import { soles } from '../../../core/formato';
+import { Cita, ESTADOS_CITA, EstadoCita, SERVICIO_ASESORIA } from '../../../core/models';
 import { ProfesionalesService } from '../../../core/profesionales.service';
 import { ServiciosService } from '../../../core/servicios.service';
+import { PATRON_CELULAR_PERU, noSoloEspacios } from '../../../core/validadores';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
+
+const DURACION_POR_DEFECTO_MIN = 60;
 
 /** Crear o editar una cita desde el panel (lo usan Agenda y Citas) */
 @Component({
@@ -30,8 +34,12 @@ import { DrawerComponent } from '../../../shared/drawer/drawer.component';
           <label for="c-srv">Servicio</label>
           <select id="c-srv" formControlName="servicio" required>
             <option value="">Elige un servicio</option>
+            <option [value]="asesoria">Evaluación / asesoría</option>
+            @if (servicioLegacy(); as legacy) {
+              <option [value]="legacy">{{ legacy }} (inactivo)</option>
+            }
             @for (s of servicios.activos(); track s.id) {
-              <option [value]="s.nombre">{{ s.nombre }} · {{ s.dur }} min · S/ {{ s.precio }}</option>
+              <option [value]="s.nombre">{{ s.nombre }} · {{ s.dur }} min · {{ soles(s.precio) }}</option>
             }
           </select>
         </div>
@@ -82,11 +90,13 @@ export class CitaDrawerComponent implements OnChanges {
   private readonly profesionales = inject(ProfesionalesService);
   private readonly citas = inject(CitasService);
   protected readonly horaAMPM = horaAMPM;
-  protected readonly estados: EstadoCita[] = ['pendiente', 'confirmada', 'atendida', 'cancelada'];
+  protected readonly soles = soles;
+  protected readonly asesoria = SERVICIO_ASESORIA;
+  protected readonly estados = ESTADOS_CITA;
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    nombre: ['', Validators.required],
-    celular: ['', [Validators.required, Validators.pattern(/^9[0-9]{8}$/)]],
+    nombre: ['', [Validators.required, noSoloEspacios]],
+    celular: ['', [Validators.required, Validators.pattern(PATRON_CELULAR_PERU)]],
     servicio: ['', Validators.required],
     profesionalId: ['', Validators.required],
     fecha: ['', Validators.required],
@@ -104,40 +114,64 @@ export class CitaDrawerComponent implements OnChanges {
     });
   }
 
-  /** Profesionales que hacen el servicio elegido */
+  /** Si la cita editada usa un servicio hoy inactivo o borrado, lo mantiene seleccionable. */
+  protected servicioLegacy(): string | null {
+    const actual = this.cita?.servicio;
+    if (!actual || actual === SERVICIO_ASESORIA) return null;
+    return this.servicios.activos().some((s) => s.nombre === actual) ? null : actual;
+  }
+
   protected candidatas() {
-    const cat = this.servicios.porNombre(this.form.controls.servicio.value)?.cat ?? '';
+    const nombreSrv = this.form.controls.servicio.value;
+    const cat = this.servicios.porNombre(nombreSrv)?.cat
+      ?? (nombreSrv === this.cita?.servicio ? this.cita.categoria : '');
     return this.profesionales.deCategoria(cat);
   }
 
-  /** Horas libres para esa profesional ese día (al editar, su propia hora cuenta como libre) */
   protected horasLibres(): string[] {
     const { profesionalId, fecha, servicio } = this.form.getRawValue();
     if (!profesionalId || !fecha) return [];
-    const dur = this.servicios.porNombre(servicio)?.dur ?? 60;
+    const dur = this.duracionPara(servicio);
     return HORARIOS.filter((h) => this.citas.estaLibre(profesionalId, fecha, h, dur, this.cita?.id ?? ''));
   }
 
   protected guardar(): void {
+    if (this.form.invalid) return;
     const v = this.form.getRawValue();
-    const s = this.servicios.porNombre(v.servicio);
     if (!this.candidatas().some((p) => p.id === v.profesionalId)) {
       this.form.controls.profesionalId.setValue('');
       return;
     }
-    if (!s || !this.horasLibres().includes(v.hora)) {
+    if (!this.horasLibres().includes(v.hora)) {
       this.form.controls.hora.setValue('');
       return;
     }
+
+    const s = this.servicios.porNombre(v.servicio);
+    const mismaCita = this.cita && v.servicio === this.cita.servicio;
     const datos = {
-      nombre: v.nombre.trim(), celular: v.celular, servicio: s.nombre, categoria: s.cat,
-      profesionalId: v.profesionalId, fecha: v.fecha, hora: v.hora, duracion: s.dur, precio: s.precio, estado: v.estado
+      nombre: v.nombre.trim(),
+      celular: v.celular,
+      servicio: s?.nombre ?? v.servicio,
+      categoria: s?.cat ?? (mismaCita ? this.cita!.categoria : ''),
+      profesionalId: v.profesionalId,
+      fecha: v.fecha,
+      hora: v.hora,
+      duracion: this.duracionPara(v.servicio),
+      precio: s?.precio ?? (mismaCita ? this.cita!.precio : 0),
+      estado: v.estado,
     };
+
     if (this.cita) {
       this.citas.actualizar(this.cita.id, datos);
     } else {
       this.citas.crear({ ...datos, modo: 'Cita para un servicio', pago: null, origen: 'panel' });
     }
     this.cerrar.emit();
+  }
+
+  private duracionPara(servicio: string): number {
+    return this.servicios.porNombre(servicio)?.dur
+      ?? (servicio === this.cita?.servicio ? this.cita.duracion : DURACION_POR_DEFECTO_MIN);
   }
 }

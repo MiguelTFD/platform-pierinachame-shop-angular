@@ -1,8 +1,10 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AuthService } from '../../../core/auth.service';
 import { Rol, Usuario } from '../../../core/models';
 import { ProfesionalesService } from '../../../core/profesionales.service';
 import { UsuariosService } from '../../../core/usuarios.service';
+import { noSoloEspacios } from '../../../core/validadores';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
 
 /** Crear o editar una cuenta del panel (también sirve para restablecer contraseñas) */
@@ -47,12 +49,13 @@ export class UsuarioDrawerComponent implements OnChanges {
 
   protected readonly profesionales = inject(ProfesionalesService);
   private readonly usuarios = inject(UsuariosService);
+  private readonly auth = inject(AuthService);
   protected readonly error = signal('');
 
   protected readonly form = inject(NonNullableFormBuilder).group({
     rol: ['profesional' as Rol],
     profesionalId: [''],
-    nombre: ['', Validators.required],
+    nombre: ['', [Validators.required, noSoloEspacios]],
     email: ['', [Validators.required, Validators.email]],
     clave: ['']
   });
@@ -75,6 +78,7 @@ export class UsuarioDrawerComponent implements OnChanges {
   }
 
   protected guardar(): void {
+    if (this.form.invalid) return;
     const v = this.form.getRawValue();
     const email = v.email.trim().toLowerCase();
     const otro = this.usuarios.buscar(email);
@@ -86,11 +90,22 @@ export class UsuarioDrawerComponent implements OnChanges {
       this.error.set('Elige la profesional vinculada.');
       return;
     }
+
+    const profesionalId = v.rol === 'profesional' ? v.profesionalId : '';
+    const nombre = v.nombre.trim();
+    const emailAnterior = this.usuario?.email;
+
     this.usuarios.guardar({
-      email, nombre: v.nombre.trim(), rol: v.rol,
-      profesionalId: v.rol === 'profesional' ? v.profesionalId : '',
+      email,
+      nombre,
+      rol: v.rol,
+      profesionalId,
       clave: v.clave || this.usuario?.clave || ''
-    }, this.usuario?.email);
+    }, emailAnterior);
+
+    if (emailAnterior) {
+      this.auth.sincronizarSesion(emailAnterior, { email, nombre, rol: v.rol, profesionalId });
+    }
     this.cerrar.emit();
   }
 }

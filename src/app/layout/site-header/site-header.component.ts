@@ -1,13 +1,13 @@
-import { Component, HostListener, Input, afterNextRender, inject, signal } from '@angular/core';
+import { Component, DestroyRef, HostListener, Input, afterNextRender, inject, signal } from '@angular/core';
 import { DOCUMENT } from '@angular/common';
 import { RouterLink, RouterLinkActive } from '@angular/router';
 import { ScrollSpyService } from '../../core/scroll-spy.service';
 
+const UMBRAL_SCROLL_PX = 40;
+const BREAKPOINT_MOVIL_PX = 900;
+
 /**
  * Header reutilizable para todas las páginas de la web.
- * Cada página le pasa lo que cambia con @Input:
- *   <app-site-header [mostrarLogin]="true" />
- *   <app-site-header ctaTexto="Volver al inicio" ctaFragment="inicio" [ctaPrimario]="false" />
  */
 @Component({
   standalone: true,
@@ -28,12 +28,14 @@ export class SiteHeaderComponent {
   protected readonly conScroll = signal(false);
 
   constructor() {
-    afterNextRender(() => this.conScroll.set(scrollY > 40));
+    const destroyRef = inject(DestroyRef);
+    afterNextRender(() => this.conScroll.set(scrollY > UMBRAL_SCROLL_PX));
+    destroyRef.onDestroy(() => this.document.body.classList.remove('menu-open'));
   }
 
   @HostListener('window:scroll')
   alHacerScroll(): void {
-    this.conScroll.set(scrollY > 40);
+    this.conScroll.set(scrollY > UMBRAL_SCROLL_PX);
   }
 
   @HostListener('window:keydown.escape')
@@ -43,12 +45,11 @@ export class SiteHeaderComponent {
 
   @HostListener('window:resize')
   alCambiarTamano(): void {
-    if (innerWidth > 900) this.abrirMenu(false);
+    if (innerWidth > BREAKPOINT_MOVIL_PX) this.abrirMenu(false);
   }
 
   protected abrirMenu(abrir: boolean): void {
     this.menuAbierto.set(abrir);
-    // bloquea el scroll del fondo mientras el menú del celular está abierto
     this.document.body.classList.toggle('menu-open', abrir);
   }
 }

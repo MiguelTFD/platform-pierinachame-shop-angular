@@ -3,6 +3,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angula
 import { CategoriasService } from '../../../core/categorias.service';
 import { Producto } from '../../../core/models';
 import { ProductosService } from '../../../core/productos.service';
+import { noSoloEspacios } from '../../../core/validadores';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
 
 /** Crear o editar un producto */
@@ -42,7 +43,7 @@ export class ProductoDrawerComponent implements OnChanges {
   private readonly productos = inject(ProductosService);
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    nombre: ['', Validators.required],
+    nombre: ['', [Validators.required, noSoloEspacios]],
     marca: [''],
     categoria: ['', Validators.required],
     precio: [0, [Validators.required, Validators.min(0)]],
