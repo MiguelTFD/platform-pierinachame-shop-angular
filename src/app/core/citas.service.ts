@@ -1,8 +1,9 @@
 import { Injectable } from '@angular/core';
 import { Coleccion } from './coleccion';
-import { HORA_CIERRE, deMinutos, deISO, estaAbierto, fechaLarga, horaAMPM, hoyISO, minutos, sumarDias } from './fechas';
+import { MINUTO_CIERRE, fechaLarga, horaAMPM, hoyISO, minutos, sumarDias } from './fechas';
+import { enlaceWhatsapp, enlaceWhatsappPeru } from './formato';
 import { Cita, EstadoCita, MetodoPago, Profesional } from './models';
-import { CLIENTAS_DEMO, PROFESIONALES_BASE, SERVICIOS_BASE } from '../data/usuarios.data';
+import { generarCitasDemo } from '../data/citas.demo';
 import { WHATSAPP } from '../data/sitio.data';
 
 @Injectable({ providedIn: 'root' })
@@ -18,12 +19,11 @@ export class CitasService extends Coleccion<Cita> {
     return this.siguienteCodigo('CIT', 4);
   }
 
-
   /** ¿La profesional está libre de "hora" a "hora + duración" ese día? */
   estaLibre(profesionalId: string, fecha: string, hora: string, duracion: number, ignorarId = ''): boolean {
     const ini = minutos(hora);
     const fin = ini + duracion;
-    if (fin > minutos(HORA_CIERRE)) return false;
+    if (fin > MINUTO_CIERRE) return false;
     return !this.lista().some((c) =>
       c.id !== ignorarId && c.profesionalId === profesionalId && c.fecha === fecha && c.estado !== 'cancelada' &&
       ini < minutos(c.hora) + c.duracion && minutos(c.hora) < fin
@@ -91,69 +91,12 @@ export class CitasService extends Coleccion<Cita> {
   enlaceWhatsapp(c: Cita): string {
     const mensaje = `Hola Pierina Chame Studio 🤎, soy *${c.nombre}*. Quisiera confirmar mi *${c.modo}* para *${c.servicio}*` +
       ` el *${fechaLarga(c.fecha)}* a las *${horaAMPM(c.hora)}*. Mi número es ${c.celular}.`;
-    return `https://wa.me/${WHATSAPP}?text=${encodeURIComponent(mensaje)}`;
+    return enlaceWhatsapp(WHATSAPP, mensaje);
   }
-
 
   enlaceClienta(c: Cita): string {
     const mensaje = `Hola ${c.nombre.split(' ')[0]} 🤍, te escribimos de Pierina Chame Studio para confirmar tu cita de *${c.servicio}* el *${fechaLarga(c.fecha)}* a las *${horaAMPM(c.hora)}*.`;
-    return `https://wa.me/51${c.celular}?text=${encodeURIComponent(mensaje)}`;
+    return enlaceWhatsappPeru(c.celular, mensaje);
   }
-}
-
-
-function generarCitasDemo(): Cita[] {
-  const hoy = hoyISO();
-  let semilla = deISO(hoy).getTime() / 86400000;
-  const azar = () => {
-    semilla = (semilla * 9301 + 49297) % 233280;
-    return semilla / 233280;
-  };
-  const elegir = <T>(lista: T[]): T => lista[Math.floor(azar() * lista.length)];
-  const metodos: MetodoPago[] = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'];
-
-  const citas: Cita[] = [];
-  let numero = 0;
-
-  for (let d = -20; d <= 6; d++) {
-    const fecha = sumarDias(hoy, d);
-    if (!estaAbierto(fecha)) continue;
-
-    for (const prof of PROFESIONALES_BASE) {
-      const opciones = SERVICIOS_BASE.filter((s) => prof.categorias.includes(s.cat));
-      const cuantas = d < 0 ? 1 + Math.floor(azar() * 3) : Math.floor(azar() * 3);
-      const ocupado: [number, number][] = [];
-
-      for (let i = 0; i < cuantas; i++) {
-        const s = elegir(opciones);
-        const ini = 9 * 60 + Math.floor(azar() * 20) * 30;
-        const fin = ini + s.dur;
-        if (fin > 21 * 60 || ocupado.some(([a, b]) => ini < b && a < fin)) continue;
-        ocupado.push([ini, fin]);
-
-        const clienta = elegir(CLIENTAS_DEMO);
-        const pasada = d < 0;
-        const estado: EstadoCita = pasada ? (azar() < 0.88 ? 'atendida' : 'cancelada') : (azar() < 0.7 ? 'confirmada' : 'pendiente');
-
-        citas.push({
-          id: 'CIT-' + String(++numero).padStart(4, '0'),
-          modo: 'Cita para un servicio',
-          nombre: clienta.nombre,
-          celular: clienta.celular,
-          servicio: s.nombre,
-          categoria: s.cat,
-          profesionalId: prof.id,
-          fecha,
-          hora: deMinutos(ini),
-          duracion: s.dur,
-          precio: s.precio,
-          estado,
-          pago: estado === 'atendida' ? { metodo: elegir(metodos), monto: s.precio, fecha } : null,
-          origen: azar() < 0.6 ? 'web' : 'panel'
-        });
-      }
-    }
-  }
-  return citas.sort((a, b) => (a.fecha + a.hora).localeCompare(b.fecha + b.hora));
 }
 

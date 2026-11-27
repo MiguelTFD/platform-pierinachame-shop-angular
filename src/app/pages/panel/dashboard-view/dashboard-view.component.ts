@@ -1,7 +1,8 @@
 import { Component, computed, inject } from '@angular/core';
 import { AuthService } from '../../../core/auth.service';
 import { CitasService } from '../../../core/citas.service';
-import { fechaCorta, horaAMPM, hoyISO, inicioSemana, soles, sumarDias } from '../../../core/fechas';
+import { fechaCorta, horaAMPM, hoyISO, inicioSemana, sumarDias } from '../../../core/fechas';
+import { soles } from '../../../core/formato';
 import { Cita } from '../../../core/models';
 import { ProductosService } from '../../../core/productos.service';
 import { ProfesionalesService } from '../../../core/profesionales.service';

@@ -1,7 +1,8 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { AuthService } from '../../../core/auth.service';
 import { CitasService } from '../../../core/citas.service';
-import { deISO, fechaCorta, hoyISO, soles } from '../../../core/fechas';
+import { deISO, fechaCorta, hoyISO } from '../../../core/fechas';
+import { soles } from '../../../core/formato';
 import { COMISION } from '../../../data/usuarios.data';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];

@@ -1,6 +1,7 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { CitasService } from '../../../core/citas.service';
-import { deISO, hoyISO, soles } from '../../../core/fechas';
+import { deISO, hoyISO } from '../../../core/fechas';
+import { soles } from '../../../core/formato';
 import { ProfesionalesService } from '../../../core/profesionales.service';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 

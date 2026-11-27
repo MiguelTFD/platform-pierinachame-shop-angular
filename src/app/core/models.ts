@@ -47,8 +47,16 @@ export interface Profesional {
 }
 
 /* ---------- citas ---------- */
-export type EstadoCita = 'pendiente' | 'confirmada' | 'atendida' | 'cancelada';
-export type MetodoPago = 'Efectivo' | 'Yape' | 'Plin' | 'Tarjeta';
+export const ESTADOS_CITA = ['pendiente', 'confirmada', 'atendida', 'cancelada'] as const;
+export type EstadoCita = (typeof ESTADOS_CITA)[number];
+
+export const METODOS_PAGO = ['Efectivo', 'Yape', 'Plin', 'Tarjeta'] as const;
+export type MetodoPago = (typeof METODOS_PAGO)[number];
+
+export const MODOS_CITA = ['Cita para un servicio', 'Solicitar evaluación'] as const;
+export type ModoCita = (typeof MODOS_CITA)[number];
+
+export const SERVICIO_ASESORIA = 'Aún no lo sé · quiero asesoría';
 
 export interface Pago {
   metodo: MetodoPago;
@@ -58,7 +66,7 @@ export interface Pago {
 
 export interface Cita {
   id: string;
-  modo: string;           // "Cita para un servicio" | "Solicitar evaluación"
+  modo: ModoCita;
   nombre: string;
   celular: string;
   servicio: string;
@@ -71,6 +79,16 @@ export interface Cita {
   estado: EstadoCita;
   pago: Pago | null;
   origen: 'web' | 'panel';
+}
+
+export type CitaPagada = Cita & { pago: Pago };
+
+export function estaPagada(c: Cita): c is CitaPagada {
+  return c.pago !== null;
+}
+
+export function esMetodoPago(valor: string): valor is MetodoPago {
+  return (METODOS_PAGO as readonly string[]).includes(valor);
 }
 
 /* ---------- panel ---------- */

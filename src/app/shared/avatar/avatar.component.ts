@@ -1,5 +1,5 @@
 import { Component, Input } from '@angular/core';
-import { iniciales } from '../../core/fechas';
+import { iniciales } from '../../core/formato';
 
 /**
  * Foto redonda de una persona. Si todavía no tiene foto, muestra sus iniciales.

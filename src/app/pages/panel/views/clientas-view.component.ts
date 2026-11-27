@@ -1,6 +1,7 @@
 import { Component, Input, computed, inject, signal } from '@angular/core';
 import { CitasService } from '../../../core/citas.service';
-import { fechaCorta, hoyISO, soles } from '../../../core/fechas';
+import { fechaCorta, hoyISO } from '../../../core/fechas';
+import { soles } from '../../../core/formato';
 import { AuthService } from '../../../core/auth.service';
 
 interface Clienta {
