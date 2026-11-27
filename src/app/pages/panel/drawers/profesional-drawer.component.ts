@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { CategoriasService } from '../../../core/categorias.service';
+import { redimensionarImagen } from '../../../core/imagen';
 import { Profesional } from '../../../core/models';
 import { ProfesionalesService } from '../../../core/profesionales.service';
 import { UsuariosService } from '../../../core/usuarios.service';
@@ -115,7 +116,7 @@ export class ProfesionalDrawerComponent implements OnChanges {
       return;
     }
     try {
-      this.foto.set(await this.profesionales.leerFoto(archivo));
+      this.foto.set(await redimensionarImagen(archivo));
       this.errorFoto.set('');
     } catch {
       this.errorFoto.set('No se pudo leer la imagen. Prueba con otra.');
@@ -134,7 +135,7 @@ export class ProfesionalDrawerComponent implements OnChanges {
       this.profesionales.actualizar(this.profesional.id, datos);
       this.usuarios.renombrarProfesional(this.profesional.id, datos.nombre);
     } else {
-      this.profesionales.agregar({ id: this.profesionales.nuevoId(), ...datos });
+      this.profesionales.agregar({ id: this.profesionales.siguienteId(), ...datos });
     }
     this.cerrar.emit();
   }

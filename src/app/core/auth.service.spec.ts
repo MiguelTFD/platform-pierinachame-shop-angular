@@ -75,4 +75,18 @@ describe('AuthService y guards', () => {
     expect(conSesionLogin instanceof UrlTree).toBeTrue();
     expect(router.serializeUrl(conSesionLogin as UrlTree)).toBe('/panel');
   });
+
+  it('sincroniza la sesión activa cuando la usuaria logueada cambia sus datos', () => {
+    auth.login('admin@pierinachame.com', 'Admin2026!', true);
+    auth.sincronizarSesion('admin@pierinachame.com', {
+      email: 'pierina@pierinachame.com',
+      nombre: 'Pierina Chame Studio',
+      rol: 'admin',
+      profesionalId: '',
+    });
+
+    expect(auth.sesion()?.email).toBe('pierina@pierinachame.com');
+    expect(auth.sesion()?.nombre).toBe('Pierina Chame Studio');
+    expect(JSON.parse(localStorage.getItem('pcSesion.v2') ?? '{}').email).toBe('pierina@pierinachame.com');
+  });
 });

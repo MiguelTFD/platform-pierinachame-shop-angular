@@ -91,6 +91,24 @@ describe('CitasService', () => {
     expect(actualizada?.pago?.monto).toBe(95);
   });
 
+  it('limpia el pago si una cita atendida cambia a otro estado', () => {
+    const creada = service.crear(citaBase({ precio: 95 }));
+    service.cobrar(creada.id, 'Yape');
+    expect(service.porId(creada.id)?.pago).not.toBeNull();
+
+    service.cambiarEstado(creada.id, 'cancelada');
+    expect(service.porId(creada.id)?.estado).toBe('cancelada');
+    expect(service.porId(creada.id)?.pago).toBeNull();
+  });
+
+  it('ignora datos no-arreglo corruptos en localStorage al iniciar', () => {
+    localStorage.setItem('pcCitas.v1', JSON.stringify({ corrupto: true }));
+    TestBed.resetTestingModule();
+    const fresh = TestBed.inject(CitasService);
+    expect(Array.isArray(fresh.lista())).toBeTrue();
+    expect(fresh.lista().length).toBeGreaterThan(0);
+  });
+
   it('construye enlaces de WhatsApp para el estudio y para la clienta', () => {
     const creada = service.crear(citaBase({ nombre: 'Sofía Quispe', celular: '987654321' }));
 

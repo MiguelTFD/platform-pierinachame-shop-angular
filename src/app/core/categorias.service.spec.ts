@@ -48,4 +48,14 @@ describe('CategoriasService', () => {
     expect(productos.lista().some((p) => p.categoria === 'Manos y pies')).toBeFalse();
     expect(profesionales.lista().some((p) => p.categorias.includes('Manos y pies'))).toBeFalse();
   });
+
+  it('borra servicios y desvincula productos sin dejar referencias huérfanas al eliminar sin destino', () => {
+    const totalProductosAntes = productos.lista().length;
+    categorias.eliminar('Manos y pies');
+
+    expect(categorias.lista()).not.toContain('Manos y pies');
+    expect(servicios.lista().some((s) => s.cat === 'Manos y pies')).toBeFalse();
+    expect(productos.lista().length).toBe(totalProductosAntes);
+    expect(productos.lista().some((p) => p.categoria === 'Manos y pies')).toBeFalse();
+  });
 });

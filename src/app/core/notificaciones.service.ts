@@ -8,6 +8,8 @@ export interface Aviso {
 }
 
 
+const DURACION_AVISO_MS = 8000;
+
 @Injectable({ providedIn: 'root' })
 export class NotificacionesService {
   private readonly enNavegador = isPlatformBrowser(inject(PLATFORM_ID));
@@ -32,7 +34,7 @@ export class NotificacionesService {
   mostrar(titulo: string, texto: string): void {
     const id = ++this.contador;
     this.avisos.update((l) => [...l, { id, titulo, texto }]);
-    setTimeout(() => this.cerrar(id), 8000);
+    setTimeout(() => this.cerrar(id), DURACION_AVISO_MS);
 
     if (this.soportado && this.permiso() === 'granted') {
       try {

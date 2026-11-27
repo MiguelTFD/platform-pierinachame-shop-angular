@@ -1,26 +1,32 @@
-import { inject, signal } from '@angular/core';
+import { isPlatformBrowser } from '@angular/common';
+import { PLATFORM_ID, inject, signal } from '@angular/core';
 import { StorageService } from './storage.service';
-
 
 export abstract class Coleccion<T extends { id: string }> {
   protected readonly storage = inject(StorageService);
+  private readonly enNavegador = isPlatformBrowser(inject(PLATFORM_ID));
   private clave = '';
 
   readonly lista = signal<T[]>([]);
 
-  /** Carga la lista guardada o, la primera vez, los datos provisionales */
-  protected iniciar(clave: string, base: T[]): void {
+  /** Carga la lista guardada o, la primera vez, los datos iniciales (evaluados de forma perezosa si se pasa fábrica). */
+  protected iniciar(clave: string, base: T[] | (() => T[])): void {
     this.clave = clave;
-    const guardada = this.storage.leer<T[]>(clave);
-    this.lista.set(guardada ?? base);
-    if (!guardada) this.storage.guardar(clave, base);
+    const leida = this.storage.leer<unknown>(clave);
+    const guardada = Array.isArray(leida) ? (leida as T[]) : null;
+    const inicial = guardada ?? (typeof base === 'function' ? base() : base);
 
-    if (typeof window !== 'undefined') {
+    this.lista.set(inicial);
+    if (!guardada) this.storage.guardar(clave, inicial);
+
+    if (this.enNavegador) {
       window.addEventListener('storage', (e) => {
         if (e.key !== clave || !e.newValue) return;
         try {
+          const parsed: unknown = JSON.parse(e.newValue);
+          if (!Array.isArray(parsed)) return;
           const anterior = this.lista();
-          const nueva = JSON.parse(e.newValue) as T[];
+          const nueva = parsed as T[];
           this.lista.set(nueva);
           this.alSincronizar(anterior, nueva);
         } catch { /* dato inválido: se ignora */ }
@@ -33,7 +39,6 @@ export abstract class Coleccion<T extends { id: string }> {
   porId(id: string): T | undefined {
     return this.lista().find((x) => x.id === id);
   }
-
 
   protected siguienteCodigo(prefijo: string, digitos = 3): string {
     const max = this.lista().reduce((m, x) => Math.max(m, parseInt(x.id.split('-')[1], 10) || 0), 0);

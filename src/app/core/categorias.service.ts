@@ -5,7 +5,6 @@ import { ServiciosService } from './servicios.service';
 import { StorageService } from './storage.service';
 import { CATEGORIAS_BASE } from '../data/usuarios.data';
 
-
 @Injectable({ providedIn: 'root' })
 export class CategoriasService {
   private readonly CLAVE = 'pcCategorias.v1';
@@ -14,7 +13,7 @@ export class CategoriasService {
   private readonly productos = inject(ProductosService);
   private readonly profesionales = inject(ProfesionalesService);
 
-  readonly lista = signal<string[]>(this.storage.leer<string[]>(this.CLAVE) ?? CATEGORIAS_BASE);
+  readonly lista = signal<string[]>(this.cargarInicial());
 
   agregar(nombre: string): boolean {
     const limpio = nombre.trim();
@@ -29,19 +28,15 @@ export class CategoriasService {
     this.guardar(this.lista().map((c) => (c === antes ? limpio : c)));
     this.servicios.renombrarCategoria(antes, limpio);
     this.productos.renombrarCategoria(antes, limpio);
-    this.profesionales.lista().forEach((p) => {
-      if (p.categorias.includes(antes)) {
-        this.profesionales.actualizar(p.id, { categorias: p.categorias.map((c) => (c === antes ? limpio : c)) });
-      }
-    });
+    this.actualizarProfesionales(antes, (cats) => cats.map((c) => (c === antes ? limpio : c)));
     return true;
   }
 
   /**
    * Borra la categoría.
-   * - Si se indica "moverA", sus servicios (y productos) pasan a esa otra categoría.
-   * - Si no, sus servicios se borran.
-   * En ambos casos se le quita a las profesionales que la tenían marcada.
+   * - Si se indica "moverA", sus servicios y productos pasan a esa categoría.
+   * - Si no, sus servicios se borran y sus productos quedan sin categoría para no perder stock.
+   * En ambos casos se retira de las profesionales que la tenían asignada.
    */
   eliminar(nombre: string, moverA = ''): void {
     if (moverA) {
@@ -51,15 +46,24 @@ export class CategoriasService {
       this.servicios.lista()
         .filter((s) => s.cat === nombre)
         .forEach((s) => this.servicios.eliminar(s.id));
+      this.productos.renombrarCategoria(nombre, '');
     }
 
+    this.actualizarProfesionales(nombre, (cats) => cats.filter((c) => c !== nombre));
+    this.guardar(this.lista().filter((c) => c !== nombre));
+  }
+
+  private cargarInicial(): string[] {
+    const leida = this.storage.leer<unknown>(this.CLAVE);
+    return Array.isArray(leida) ? (leida as string[]) : CATEGORIAS_BASE;
+  }
+
+  private actualizarProfesionales(categoria: string, transformar: (cats: string[]) => string[]): void {
     this.profesionales.lista().forEach((p) => {
-      if (p.categorias.includes(nombre)) {
-        this.profesionales.actualizar(p.id, { categorias: p.categorias.filter((c) => c !== nombre) });
+      if (p.categorias.includes(categoria)) {
+        this.profesionales.actualizar(p.id, { categorias: transformar(p.categorias) });
       }
     });
-
-    this.guardar(this.lista().filter((c) => c !== nombre));
   }
 
   private existe(nombre: string): boolean {

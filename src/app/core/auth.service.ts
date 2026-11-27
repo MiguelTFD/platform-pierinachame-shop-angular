@@ -70,6 +70,17 @@ export class AuthService {
     this.router.navigateByUrl('/login');
   }
 
+  /** Mantiene la sesión activa sincronizada si la usuaria logueada edita su propia cuenta. */
+  sincronizarSesion(emailAnterior: string, sesionNueva: Sesion): void {
+    const actual = this.sesion();
+    if (!actual || actual.email !== emailAnterior.trim().toLowerCase()) return;
+
+    const limpia: Sesion = { ...sesionNueva, email: sesionNueva.email.trim().toLowerCase() };
+    const tipo = this.storage.leer<Sesion>(this.CLAVE, 'local') ? 'local' : 'session';
+    this.storage.guardar(this.CLAVE, limpia, tipo);
+    this.sesion.set(limpia);
+  }
+
   private leerSesion(): Sesion | null {
     const s = this.storage.leer<Sesion>(this.CLAVE, 'session') ?? this.storage.leer<Sesion>(this.CLAVE, 'local');
     return s && ROLES[s.rol] ? s : null;

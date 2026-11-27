@@ -9,7 +9,12 @@ export class UsuariosService {
   private readonly CLAVE = 'pcUsuarios.v1';
   private readonly storage = inject(StorageService);
 
-  readonly lista = signal<Usuario[]>(this.storage.leer<Usuario[]>(this.CLAVE) ?? USUARIOS_BASE);
+  readonly lista = signal<Usuario[]>(this.cargarInicial());
+
+  private cargarInicial(): Usuario[] {
+    const leida = this.storage.leer<unknown>(this.CLAVE);
+    return Array.isArray(leida) ? (leida as Usuario[]) : USUARIOS_BASE;
+  }
 
   buscar(email: string): Usuario | undefined {
     const correo = email.trim().toLowerCase();
