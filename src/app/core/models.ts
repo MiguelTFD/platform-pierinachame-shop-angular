@@ -29,6 +29,13 @@ export interface GrupoPreguntas {
   preguntas: Pregunta[];
 }
 
+export interface Paso {
+  titulo: string;
+  texto: string;
+  icono: string;
+  detalle: string[];
+}
+
 export interface Estadistica {
   valor: number;
   decimales?: number;
