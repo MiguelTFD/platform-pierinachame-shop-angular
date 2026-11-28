@@ -3,7 +3,7 @@ import { NonNullableFormBuilder, ReactiveFormsModule, Validators, AbstractContro
 import { Router } from '@angular/router';
 import { CitasService } from '../../../../core/citas.service';
 import {
-  HORARIOS, HORA_CIERRE, fechaLarga, horaActual, horaAMPM, hoyISO, minutos, nombreDia, nombreMes, proximosDiasAbiertos, deISO
+  HORARIOS, HORA_CIERRE, deISO, fechaLarga, horaActual, horaAMPM, hoyISO, minutos, nombreDia, proximosDiasAbiertos
 } from '../../../../core/fechas';
 import { Profesional } from '../../../../core/models';
 import { ProfesionalesService } from '../../../../core/profesionales.service';
@@ -12,6 +12,7 @@ import { HORARIO, MAPS_URL } from '../../../../data/sitio.data';
 import { RevealDirective } from '../../../../shared/reveal.directive';
 
 type EstadoAsiento = 'libre' | 'ocupado' | 'pasado';
+type Turno = 'Mañana' | 'Tarde' | 'Noche';
 
 interface Asiento {
   hora: string;
@@ -19,7 +20,16 @@ interface Asiento {
   estado: EstadoAsiento;
 }
 
+interface Franja {
+  nombre: Turno;
+  icono: string;
+  asientos: Asiento[];
+  libres: number;
+}
+
 const ASESORIA = 'Aún no lo sé · quiero asesoría';
+const DIAS_POR_PAGINA = 5;
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 
 function validarCelular(c: AbstractControl): ValidationErrors | null {
   const num = String(c.value ?? '');
@@ -29,12 +39,6 @@ function validarCelular(c: AbstractControl): ValidationErrors | null {
   return falso ? { celular: 'Ingresa un número de celular real.' } : null;
 }
 
-/**
- * Formulario de reserva con horario "tipo cine":
- * 1) día  2) horario (los ocupados salen bloqueados).
- * La clienta NO elige especialista: la cita se reparte sola y de forma justa
- * entre las trabajadoras de esa categoría que estén libres.
- */
 @Component({
   standalone: true,
   selector: 'app-booking',
@@ -52,12 +56,15 @@ export class BookingComponent {
   protected readonly mapsUrl = MAPS_URL;
   protected readonly horario = HORARIO;
   protected readonly asesoria = ASESORIA;
-  protected readonly dias = proximosDiasAbiertos(12);
+  protected readonly dias = proximosDiasAbiertos(15);
+  protected readonly totalPaginas = Math.ceil(this.dias.length / DIAS_POR_PAGINA);
 
   protected readonly modo = signal<'Cita para un servicio' | 'Solicitar evaluación'>('Cita para un servicio');
   protected readonly servicio = signal(ASESORIA);
   protected readonly dia = signal(this.dias[0]);
   protected readonly hora = signal('');
+  protected readonly turno = signal<Turno>('Mañana');
+  protected readonly pagina = signal(0);
   protected readonly enviado = signal(false);
   protected readonly errorReserva = signal('');
 
@@ -66,9 +73,6 @@ export class BookingComponent {
     celular: ['', [Validators.required, Validators.pattern(/^[0-9]{9}$/), validarCelular]]
   });
 
-  /* ---------- lo que se calcula solo (computed) ---------- */
-
-  /** Servicios activos agrupados por categoría para el <select> */
   protected readonly grupos = computed(() => {
     const mapa = new Map<string, string[]>();
     this.serviciosSrv.activos().forEach((s) => mapa.set(s.cat, [...(mapa.get(s.cat) ?? []), s.nombre]));
@@ -78,17 +82,28 @@ export class BookingComponent {
   private readonly servicioElegido = computed(() => this.serviciosSrv.porNombre(this.servicio()));
   protected readonly duracion = computed(() => this.servicioElegido()?.dur ?? 60);
 
-  /** Las trabajadoras que hacen ese servicio (no se muestran a la clienta) */
   protected readonly candidatas = computed<Profesional[]>(() =>
     this.profesionales.deCategoria(this.servicioElegido()?.cat ?? ''));
 
-  /** Los "asientos" del cine: cada horario con su estado */
-  protected readonly franjas = computed(() => {
+  protected readonly diasVisibles = computed(() =>
+    this.dias.slice(this.pagina() * DIAS_POR_PAGINA, (this.pagina() + 1) * DIAS_POR_PAGINA));
+
+  protected readonly mesVisible = computed(() => {
+    const visibles = this.diasVisibles();
+    const primero = deISO(visibles[0]);
+    const ultimo = deISO(visibles[visibles.length - 1]);
+    const anio = ultimo.getFullYear();
+    return primero.getMonth() === ultimo.getMonth()
+      ? `${MESES[primero.getMonth()]} ${anio}`
+      : `${MESES[primero.getMonth()].slice(0, 3)} – ${MESES[ultimo.getMonth()].slice(0, 3)} ${anio}`;
+  });
+
+  protected readonly franjas = computed<Franja[]>(() => {
     const dia = this.dia();
     const dur = this.duracion();
     const ahora = dia === hoyISO() ? horaActual() : '';
     const candidatas = this.candidatas();
-    this.citas.lista(); // para que se recalcule cuando cambian las citas
+    this.citas.lista();
 
     const asientos: Asiento[] = HORARIOS.map((hora) => {
       let estado: EstadoAsiento = 'libre';
@@ -98,51 +113,67 @@ export class BookingComponent {
       return { hora, texto: `${h % 12 === 0 ? 12 : h % 12}:${String(m).padStart(2, '0')}`, estado };
     });
 
+    const crear = (nombre: Turno, icono: string, lista: Asiento[]): Franja =>
+      ({ nombre, icono, asientos: lista, libres: lista.filter((a) => a.estado === 'libre').length });
+
     return [
-      { nombre: 'Mañana', asientos: asientos.filter((a) => a.hora < '12:00') },
-      { nombre: 'Tarde', asientos: asientos.filter((a) => a.hora >= '12:00' && a.hora < '18:00') },
-      { nombre: 'Noche', asientos: asientos.filter((a) => a.hora >= '18:00') }
+      crear('Mañana', 'fa-regular fa-sun', asientos.filter((a) => a.hora < '12:00')),
+      crear('Tarde', 'fa-solid fa-cloud-sun', asientos.filter((a) => a.hora >= '12:00' && a.hora < '18:00')),
+      crear('Noche', 'fa-regular fa-moon', asientos.filter((a) => a.hora >= '18:00'))
     ];
   });
 
-  protected readonly hayLibres = computed(() => this.franjas().some((f) => f.asientos.some((a) => a.estado === 'libre')));
+  protected readonly franjaActual = computed(() => this.franjas().find((f) => f.nombre === this.turno()));
+
+  protected readonly hayLibres = computed(() => this.franjas().some((f) => f.libres > 0));
 
   protected readonly resumen = computed(() => {
     if (!this.hora()) return '';
     return `${this.servicio() === ASESORIA ? 'Asesoría' : this.servicio()} · ${fechaLarga(this.dia())} · ${horaAMPM(this.hora())}`;
   });
 
-  /* ---------- ayudas para el HTML ---------- */
   protected nombreDia = nombreDia;
-  protected nombreMes = nombreMes;
   protected numeroDia(iso: string): number {
     return deISO(iso).getDate();
   }
 
-  /* ---------- acciones ---------- */
+  constructor() {
+    this.ajustarTurno();
+  }
 
   protected elegirServicio(e: Event): void {
     this.servicio.set((e.target as HTMLSelectElement).value);
     this.revisarHora();
+    this.ajustarTurno();
   }
 
   protected elegirDia(iso: string): void {
     this.dia.set(iso);
     this.revisarHora();
+    this.ajustarTurno();
+  }
+
+  protected moverPagina(dir: number): void {
+    this.pagina.update((p) => Math.min(this.totalPaginas - 1, Math.max(0, p + dir)));
   }
 
   protected elegirHora(a: Asiento): void {
     if (a.estado === 'libre') this.hora.set(a.hora);
   }
 
-  /** Si el horario elegido ya no está libre, se borra */
+  private ajustarTurno(): void {
+    const actual = this.franjas().find((f) => f.nombre === this.turno());
+    if (actual && actual.libres > 0) return;
+    const conLibres = this.franjas().find((f) => f.libres > 0);
+    if (conLibres) this.turno.set(conLibres.nombre);
+  }
+
   private revisarHora(): void {
     const h = this.hora();
     const sigueLibre = this.franjas().some((f) => f.asientos.some((a) => a.hora === h && a.estado === 'libre'));
     if (!sigueLibre) this.hora.set('');
   }
 
-  /* solo letras en el nombre / solo 9 números en el celular */
   protected limpiarNombre(e: Event): void {
     const input = e.target as HTMLInputElement;
     const limpio = input.value.replace(/[^A-Za-zÁÉÍÓÚáéíóúÑñ\s]/g, '');
