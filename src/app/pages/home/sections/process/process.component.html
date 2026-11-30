@@ -1,0 +1,22 @@
+<section class="dark" id="proceso">
+  <div class="container">
+    <app-section-header eyebrow="Proceso" titulo="Cómo" destacado="trabajamos" />
+    <div class="bento">
+      @for (paso of pasos; track paso.titulo; let i = $index) {
+        <article [class]="'bento-card b' + (i + 1)" data-reveal [style.--delay]="i * 0.08 + 's'">
+          <div class="bento-top">
+            <span class="bento-icono"><i [class]="paso.icono" aria-hidden="true"></i></span>
+            <span class="bento-num">Paso {{ i + 1 }}</span>
+          </div>
+          <h3>{{ paso.titulo }}</h3>
+          <p>{{ paso.texto }}</p>
+          <div class="bento-detalle">
+            @for (d of paso.detalle; track d) {
+              <span>{{ d }}</span>
+            }
+          </div>
+        </article>
+      }
+    </div>
+  </div>
+</section>

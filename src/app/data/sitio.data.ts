@@ -1,6 +1,6 @@
 
 import {
-  CategoriaServicio, Estadistica, GrupoPreguntas, Testimonio, Transformacion
+  CategoriaServicio, Estadistica, GrupoPreguntas, Paso, Testimonio, Transformacion
 } from '../core/models';
 
 export const WHATSAPP = '51929247255';
@@ -50,12 +50,37 @@ export const CATEGORIAS: CategoriaServicio[] = [
 /* Lista plana de servicios para el <select> del formulario */
 export const TODOS_LOS_SERVICIOS: string[] = CATEGORIAS.flatMap((c) => c.servicios);
 
-export const PASOS: string[] = [
-  'Solicitas tu cita o evaluación.',
-  'Recepción confirma fecha y hora.',
-  'La especialista evalúa lo que buscas.',
-  'Recibes propuesta y precio claros.',
-  'Realizamos el servicio y te damos cuidados.'
+export const PASOS: Paso[] = [
+  {
+    titulo: 'Solicitas tu cita',
+    texto: 'Elige el día y el horario desde la web o escríbenos por WhatsApp.',
+    icono: 'fa-regular fa-calendar-plus',
+    detalle: ['Mié 25', 'Jue 26', 'Vie 27', 'Reservar cita']
+  },
+  {
+    titulo: 'Confirmamos tu horario',
+    texto: 'Recepción te escribe para confirmar fecha y hora.',
+    icono: 'fa-brands fa-whatsapp',
+    detalle: ['¿Me confirmas el jueves 10:30?', '¡Listo, te esperamos!']
+  },
+  {
+    titulo: 'Evaluación personalizada',
+    texto: 'La especialista evalúa lo que buscas y te asesora.',
+    icono: 'fa-solid fa-wand-magic-sparkles',
+    detalle: ['Cejas', 'Cabello', 'Pestañas', 'Labios', 'Rostro']
+  },
+  {
+    titulo: 'Precio claro',
+    texto: 'Recibes tu propuesta y el precio antes de empezar.',
+    icono: 'fa-solid fa-tag',
+    detalle: ['Sin sorpresas', 'Precio final antes de empezar']
+  },
+  {
+    titulo: 'Servicio y cuidados',
+    texto: 'Realizamos el servicio y te damos los cuidados para que el resultado dure.',
+    icono: 'fa-regular fa-heart',
+    detalle: ['Cuidados en casa', 'Seguimiento por WhatsApp', 'Resultados que duran']
+  }
 ];
 
 export const TRANSFORMACIONES: Transformacion[] = [

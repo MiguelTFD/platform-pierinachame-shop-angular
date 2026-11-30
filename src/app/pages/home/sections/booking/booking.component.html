@@ -2,7 +2,6 @@
   <div class="container">
     <div class="booking-box apilado" data-reveal>
 
-      
       <div class="booking-top">
         <div class="booking-info">
           <span class="eyebrow">Da el primer paso</span>
@@ -30,7 +29,6 @@
         </div>
       </div>
 
-      <!-- ABAJO: el formulario a todo el ancho -->
       <form class="form-card" [formGroup]="form" (ngSubmit)="enviar()">
         <h3>¿Qué deseas hacer?</h3>
         <div class="mode">
@@ -41,7 +39,6 @@
         </div>
 
         <div class="form-cols">
-          <!-- columna 1: tus datos -->
           <div class="form-col">
             <p class="paso"><b>1</b> Tus datos</p>
             <div class="field">
@@ -71,52 +68,60 @@
             </div>
           </div>
 
-          <!-- columna 2: día -->
           <div class="form-col">
-            <p class="paso"><b>2</b> Elige el día</p>
-            <div class="dias" role="radiogroup" aria-label="Día">
-              @for (d of dias; track d) {
-                <button type="button" class="dia" role="radio" [attr.aria-checked]="dia() === d"
-                        [class.on]="dia() === d" (click)="elegirDia(d)">
-                  <small>{{ nombreDia(d) }}</small>
-                  <b>{{ numeroDia(d) }}</b>
-                  <small>{{ nombreMes(d) }}</small>
-                </button>
-              }
-            </div>
+            <p class="paso"><b>2</b> Elige día y hora</p>
+            <div class="agenda-widget">
+              <div class="aw-head">
+                <b class="aw-mes">{{ mesVisible() }}</b>
+                <div class="aw-nav">
+                  <button type="button" aria-label="Días anteriores" [disabled]="pagina() === 0" (click)="moverPagina(-1)">
+                    <i class="fa-solid fa-chevron-left" aria-hidden="true"></i>
+                  </button>
+                  <button type="button" aria-label="Días siguientes" [disabled]="pagina() === totalPaginas - 1" (click)="moverPagina(1)">
+                    <i class="fa-solid fa-chevron-right" aria-hidden="true"></i>
+                  </button>
+                </div>
+              </div>
 
-          </div>
-        </div>
+              <div class="aw-dias" role="radiogroup" aria-label="Día">
+                @for (d of diasVisibles(); track d) {
+                  <button type="button" class="aw-dia" role="radio" [attr.aria-checked]="dia() === d"
+                          [class.on]="dia() === d" (click)="elegirDia(d)">
+                    <small>{{ nombreDia(d) }}</small>
+                    <b>{{ numeroDia(d) }}</b>
+                  </button>
+                }
+              </div>
 
-        <!-- fila 2: horario tipo cine, centrado -->
-        <div class="form-horario">
-          <p class="paso"><b>3</b> Elige tu horario</p>
-          <div class="cine">
-            <div class="pantalla" aria-hidden="true">Horarios del {{ nombreDia(dia()) }} {{ numeroDia(dia()) }}</div>
+              <div class="aw-turnos" role="tablist" aria-label="Turno">
+                @for (f of franjas(); track f.nombre) {
+                  <button type="button" role="tab" class="aw-turno" [class.on]="turno() === f.nombre"
+                          [attr.aria-selected]="turno() === f.nombre" [disabled]="f.libres === 0" (click)="turno.set(f.nombre)">
+                    <i [class]="f.icono" aria-hidden="true"></i>
+                    <span>{{ f.nombre }}</span>
+                    <em>{{ f.libres }}</em>
+                  </button>
+                }
+              </div>
 
-            @for (f of franjas(); track f.nombre) {
-              <div class="franja">
-                <span class="franja-nombre">{{ f.nombre }}</span>
-                <div class="asientos">
-                  @for (a of f.asientos; track a.hora) {
-                    <button type="button" class="asiento"
+              @if (hayLibres()) {
+                <div class="aw-horas">
+                  @for (a of franjaActual()?.asientos ?? []; track a.hora) {
+                    <button type="button" class="aw-hora"
                             [class.ocupado]="a.estado !== 'libre'" [class.on]="hora() === a.hora"
                             [disabled]="a.estado !== 'libre'" [attr.aria-pressed]="hora() === a.hora"
                             [attr.aria-label]="a.texto + (a.estado === 'libre' ? '' : ' (no disponible)')"
                             (click)="elegirHora(a)">{{ a.texto }}</button>
                   }
                 </div>
+              } @else {
+                <p class="aw-vacio">No quedan horarios este día. Prueba con otro día.</p>
+              }
+
+              <div class="aw-pie">
+                <span><i class="fa-regular fa-clock" aria-hidden="true"></i> Duración aprox. {{ duracion() }} min</span>
+                <span class="aw-leyenda"><i class="l-libre"></i>Libre <i class="l-ocupado"></i>Ocupado</span>
               </div>
-            }
-
-            @if (!hayLibres()) {
-              <p class="sin-horarios">No quedan horarios libres este día. Prueba con otro día.</p>
-            }
-
-            <div class="leyenda" aria-hidden="true">
-              <span><i class="l-libre"></i>Disponible</span>
-              <span><i class="l-ocupado"></i>Ocupado</span>
-              <span><i class="l-on"></i>Tu elección</span>
             </div>
           </div>
         </div>
