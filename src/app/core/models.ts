@@ -202,23 +202,44 @@ export function isEntityActive(entity: { isActive?: boolean; active?: boolean } 
   return true;
 }
 
-/* ---------- Beauty Services ---------- */
+/* ---------- Beauty Service Categories & Services ---------- */
+export interface ServiceCategoryItem {
+  id: number;
+  name: string;
+  description?: string;
+  imageUrl?: string | null;
+  isActive?: boolean;
+  active?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
+}
+
+export interface SaveServiceCategoryRequest {
+  name: string;
+  description?: string;
+  imageUrl?: string | null;
+}
+
 export interface ServiceItem {
   id: number;
   name: string;
   description: string;
-  category: string;
+  categoryId?: number;
+  categoryName?: string;
+  category?: string;
   durationMinutes: number;
   price: number;
   imageUrl?: string | null;
   isActive?: boolean;
   active?: boolean;
+  createdAt?: string;
+  updatedAt?: string;
 }
 
 export interface CreateServiceRequest {
   name: string;
   description: string;
-  category: string;
+  categoryId: number;
   durationMinutes: number;
   price: number;
   imageUrl?: string;
@@ -227,11 +248,15 @@ export interface CreateServiceRequest {
 export interface UpdateServiceRequest {
   name: string;
   description: string;
-  category: string;
+  categoryId: number;
   durationMinutes: number;
   price: number;
   imageUrl?: string | null;
   isActive?: boolean;
+}
+
+export function serviceCategoryLabel(service: Pick<ServiceItem, 'categoryName' | 'category'> | null | undefined): string {
+  return service?.categoryName || service?.category || 'Sin categoría';
 }
 
 /* ---------- Live Schedules (Time Slots + STOMP) ---------- */
@@ -319,27 +344,25 @@ export function isPaymentStatus(value: string): value is PaymentStatus {
 export interface CatalogBrand {
   id: number;
   name: string;
-  description?: string;
   isActive?: boolean;
   active?: boolean;
 }
 
 export interface SaveCatalogBrandRequest {
   name: string;
-  description?: string;
 }
 
 export interface CatalogCategory {
   id: number;
   name: string;
-  description?: string;
+  imageUrl?: string | null;
   isActive?: boolean;
   active?: boolean;
 }
 
 export interface SaveCatalogCategoryRequest {
   name: string;
-  description?: string;
+  imageUrl?: string | null;
 }
 
 export interface SkuPayload {

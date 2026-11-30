@@ -6,11 +6,14 @@ import { buildImageFormData, buildMultipartWithImage } from './media';
 import {
   CreateServiceRequest,
   PageResponse,
+  SaveServiceCategoryRequest,
+  ServiceCategoryItem,
   ServiceItem,
   SpecialistProfile,
   UpdateServiceRequest,
   extractList,
   isEntityActive,
+  serviceCategoryLabel,
 } from './models';
 
 @Injectable({ providedIn: 'root' })
@@ -18,17 +21,96 @@ export class ServicesService {
   private readonly http = inject(HttpClient);
 
   readonly items = signal<ServiceItem[]>([]);
+  readonly serviceCategories = signal<ServiceCategoryItem[]>([]);
   readonly loading = signal(false);
 
   readonly activeItems = computed(() => this.items().filter((service) => isEntityActive(service)));
-  readonly categories = computed(() =>
-    [...new Set(this.items().map((service) => service.category).filter(Boolean))].sort());
+  readonly activeServiceCategories = computed(() =>
+    this.serviceCategories().filter((category) => isEntityActive(category)));
 
-  async loadAll(category?: string): Promise<ServiceItem[]> {
+  readonly categories = computed(() => {
+    const names = [
+      ...this.serviceCategories().map((category) => category.name),
+      ...this.items().map((service) => serviceCategoryLabel(service)),
+    ].filter((name) => name && name !== 'Sin categoría');
+    return [...new Set(names)].sort();
+  });
+
+  /* ---------- Service Categories (/api/v1/services/categories) ---------- */
+
+  async loadCategories(): Promise<ServiceCategoryItem[]> {
+    const response = await firstValueFrom(
+      this.http.get<ServiceCategoryItem[] | PageResponse<ServiceCategoryItem>>(
+        apiUrl('/api/v1/services/categories'),
+      ),
+    );
+    const list = extractList(response);
+    this.serviceCategories.set(list);
+    return list;
+  }
+
+  getCategoryById(categoryId: number): Promise<ServiceCategoryItem> {
+    return firstValueFrom(
+      this.http.get<ServiceCategoryItem>(apiUrl(`/api/v1/services/categories/${categoryId}`)),
+    );
+  }
+
+  async createCategory(payload: SaveServiceCategoryRequest, imageFile?: File | null): Promise<ServiceCategoryItem> {
+    const created = imageFile
+      ? await firstValueFrom(
+          this.http.post<ServiceCategoryItem>(
+            apiUrl('/api/v1/services/categories/with-image'),
+            buildMultipartWithImage(payload, imageFile),
+          ),
+        )
+      : await firstValueFrom(
+          this.http.post<ServiceCategoryItem>(apiUrl('/api/v1/services/categories'), payload),
+        );
+    this.serviceCategories.update((list) => [...list, created]);
+    return created;
+  }
+
+  async updateCategory(categoryId: number, payload: SaveServiceCategoryRequest): Promise<ServiceCategoryItem> {
+    const updated = await firstValueFrom(
+      this.http.put<ServiceCategoryItem>(apiUrl(`/api/v1/services/categories/${categoryId}`), payload),
+    );
+    this.serviceCategories.update((list) =>
+      list.map((category) => (category.id === categoryId ? { ...category, ...updated } : category)));
+    return updated;
+  }
+
+  async uploadCategoryImage(categoryId: number, file: File): Promise<ServiceCategoryItem> {
+    const updated = await firstValueFrom(
+      this.http.post<ServiceCategoryItem>(
+        apiUrl(`/api/v1/services/categories/${categoryId}/image`),
+        buildImageFormData(file),
+      ),
+    );
+    this.serviceCategories.update((list) =>
+      list.map((category) => (category.id === categoryId ? { ...category, ...updated } : category)));
+    return updated;
+  }
+
+  async setCategoryActive(categoryId: number, active: boolean): Promise<void> {
+    const params = new HttpParams().set('active', String(active));
+    await firstValueFrom(
+      this.http.patch<void>(apiUrl(`/api/v1/services/categories/${categoryId}/active`), {}, { params }),
+    );
+    this.serviceCategories.update((list) =>
+      list.map((category) => (category.id === categoryId ? { ...category, active, isActive: active } : category)));
+  }
+
+  categoryImageUrlOf(category: Pick<ServiceCategoryItem, 'imageUrl'> | null | undefined): string {
+    return resolveMediaUrl(category?.imageUrl);
+  }
+
+  /* ---------- Beauty Services (/api/v1/services) ---------- */
+
+  async loadAll(categoryId?: number | null): Promise<ServiceItem[]> {
     this.loading.set(true);
     try {
       let params = new HttpParams();
-      if (category) params = params.set('category', category);
+      if (categoryId != null) params = params.set('categoryId', String(categoryId));
       const response = await firstValueFrom(
         this.http.get<ServiceItem[] | PageResponse<ServiceItem>>(apiUrl('/api/v1/services'), { params }),
       );

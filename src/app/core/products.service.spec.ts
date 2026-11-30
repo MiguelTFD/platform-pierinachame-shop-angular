@@ -21,11 +21,11 @@ describe('ProductsService (Products, Brands, Categories)', () => {
   });
 
   it('creates, updates, and toggles brands via /api/v1/catalog/brands', async () => {
-    const createPromise = service.createBrand({ name: 'OPI', description: 'Esmaltes' });
+    const createPromise = service.createBrand({ name: 'OPI' });
     const createReq = httpMock.expectOne(apiUrl('/api/v1/catalog/brands'));
     expect(createReq.request.method).toBe('POST');
-    expect(createReq.request.body).toEqual({ name: 'OPI', description: 'Esmaltes' });
-    createReq.flush({ id: 1, name: 'OPI', description: 'Esmaltes', isActive: true });
+    expect(createReq.request.body).toEqual({ name: 'OPI' });
+    createReq.flush({ id: 1, name: 'OPI', isActive: true });
     await createPromise;
     expect(service.activeBrands().length).toBe(1);
 
@@ -44,7 +44,7 @@ describe('ProductsService (Products, Brands, Categories)', () => {
     expect(service.activeBrands().length).toBe(0);
   });
 
-  it('creates, updates, and toggles product categories via /api/v1/catalog/categories', async () => {
+  it('creates, updates, uploads images, and toggles product categories via /api/v1/catalog/categories', async () => {
     const createPromise = service.createCategory({ name: 'Cuidado Capilar' });
     const createReq = httpMock.expectOne(apiUrl('/api/v1/catalog/categories'));
     expect(createReq.request.method).toBe('POST');
@@ -52,10 +52,30 @@ describe('ProductsService (Products, Brands, Categories)', () => {
     await createPromise;
     expect(service.activeCategories().length).toBe(1);
 
+    const file = new File(['img'], 'esmaltes.webp', { type: 'image/webp' });
+    const createWithImgPromise = service.createCategory({ name: 'Esmaltes' }, file);
+    const withImgReq = httpMock.expectOne(apiUrl('/api/v1/catalog/categories/with-image'));
+    expect(withImgReq.request.method).toBe('POST');
+    const body = withImgReq.request.body as FormData;
+    expect(JSON.parse(await (body.get('data') as Blob).text())).toEqual({ name: 'Esmaltes' });
+    expect(body.get('file')).toBe(file);
+    withImgReq.flush({ id: 4, name: 'Esmaltes', imageUrl: '/uploads/product-categories/esmaltes.webp', isActive: true });
+    const createdWithImg = await createWithImgPromise;
+    expect(service.categoryImageUrlOf(createdWithImg)).toBe(apiUrl('/uploads/product-categories/esmaltes.webp'));
+
+    const replacement = new File(['png'], 'new.png', { type: 'image/png' });
+    const uploadPromise = service.uploadCategoryImage(3, replacement);
+    const uploadReq = httpMock.expectOne(apiUrl('/api/v1/catalog/categories/3/image'));
+    expect(uploadReq.request.method).toBe('POST');
+    expect((uploadReq.request.body as FormData).get('file')).toBe(replacement);
+    uploadReq.flush({ id: 3, name: 'Cuidado Capilar', imageUrl: '/uploads/product-categories/new.png', isActive: true });
+    await uploadPromise;
+    expect(service.categories()[0].imageUrl).toBe('/uploads/product-categories/new.png');
+
     const togglePromise = service.setCategoryActive(3, false);
     httpMock.expectOne(apiUrl('/api/v1/catalog/categories/3/active?active=false')).flush(null);
     await togglePromise;
-    expect(service.activeCategories().length).toBe(0);
+    expect(service.activeCategories().length).toBe(1);
   });
 
   it('creates a catalog product using OpenAPI SkuPayload (skuCode, presentationName, currentPrice)', async () => {

@@ -1,7 +1,8 @@
 import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
-import { apiUrl } from './api.config';
+import { apiUrl, resolveMediaUrl } from './api.config';
+import { buildImageFormData, buildMultipartWithImage } from './media';
 import {
   CatalogBrand,
   CatalogCategory,
@@ -124,10 +125,17 @@ export class ProductsService {
     return list;
   }
 
-  async createCategory(payload: SaveCatalogCategoryRequest): Promise<CatalogCategory> {
-    const created = await firstValueFrom(
-      this.http.post<CatalogCategory>(apiUrl('/api/v1/catalog/categories'), payload),
-    );
+  async createCategory(payload: SaveCatalogCategoryRequest, imageFile?: File | null): Promise<CatalogCategory> {
+    const created = imageFile
+      ? await firstValueFrom(
+          this.http.post<CatalogCategory>(
+            apiUrl('/api/v1/catalog/categories/with-image'),
+            buildMultipartWithImage(payload, imageFile),
+          ),
+        )
+      : await firstValueFrom(
+          this.http.post<CatalogCategory>(apiUrl('/api/v1/catalog/categories'), payload),
+        );
     this.categories.update((list) => [...list, created]);
     return created;
   }
@@ -141,6 +149,18 @@ export class ProductsService {
     return updated;
   }
 
+  async uploadCategoryImage(categoryId: number, file: File): Promise<CatalogCategory> {
+    const updated = await firstValueFrom(
+      this.http.post<CatalogCategory>(
+        apiUrl(`/api/v1/catalog/categories/${categoryId}/image`),
+        buildImageFormData(file),
+      ),
+    );
+    this.categories.update((list) =>
+      list.map((category) => (category.id === categoryId ? { ...category, ...updated } : category)));
+    return updated;
+  }
+
   async setCategoryActive(categoryId: number, active: boolean): Promise<void> {
     const params = new HttpParams().set('active', String(active));
     await firstValueFrom(
@@ -148,5 +168,9 @@ export class ProductsService {
     );
     this.categories.update((list) =>
       list.map((category) => (category.id === categoryId ? { ...category, active, isActive: active } : category)));
+  }
+
+  categoryImageUrlOf(category: Pick<CatalogCategory, 'imageUrl'> | null | undefined): string {
+    return resolveMediaUrl(category?.imageUrl);
   }
 }
