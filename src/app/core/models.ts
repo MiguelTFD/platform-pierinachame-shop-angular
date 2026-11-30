@@ -224,6 +224,16 @@ export interface CreateServiceRequest {
   imageUrl?: string;
 }
 
+export interface UpdateServiceRequest {
+  name: string;
+  description: string;
+  category: string;
+  durationMinutes: number;
+  price: number;
+  imageUrl?: string | null;
+  isActive?: boolean;
+}
+
 /* ---------- Live Schedules (Time Slots + STOMP) ---------- */
 export const SLOT_STATUSES = ['AVAILABLE', 'BOOKED', 'BLOCKED'] as const;
 export type SlotStatus = (typeof SLOT_STATUSES)[number];

@@ -1,17 +1,39 @@
 <app-drawer
   [open]="open"
-  title="Nuevo servicio"
+  [title]="service ? 'Editar servicio' : 'Nuevo servicio'"
   formId="service-form"
-  saveLabel="Guardar servicio"
+  [saveLabel]="service ? 'Guardar cambios' : 'Guardar servicio'"
   (close)="close.emit()">
   <form id="service-form" ngNativeValidate [formGroup]="form" (ngSubmit)="submit()">
+
+    <div class="foto-editor">
+      <div class="service-preview" aria-hidden="true">
+        @if (previewUrl()) {
+          <img [src]="previewUrl()" [alt]="form.controls.name.value || 'Vista previa del servicio'">
+        } @else {
+          <i class="fa-solid fa-image"></i>
+        }
+      </div>
+      <div>
+        <label class="btn-sm btn-ghost foto-btn">
+          <i class="fa-solid fa-camera"></i> {{ previewUrl() ? 'Cambiar foto' : 'Subir foto' }}
+          <input type="file" [accept]="imageAccept" (change)="selectPhoto($event)" hidden>
+        </label>
+        @if (previewUrl()) {
+          <button type="button" class="link-btn" (click)="clearPhoto()">Quitar foto</button>
+        }
+        <p class="mini">JPEG, PNG o WEBP (máx. 5 MB).</p>
+        @if (photoError()) { <p class="form-aviso">{{ photoError() }}</p> }
+      </div>
+    </div>
+
     <div class="f">
       <label for="s-name">Nombre del servicio</label>
-      <input #nameInput id="s-name" formControlName="name" required maxlength="80" placeholder="Ej. Manicure Gel">
+      <input #nameInput id="s-name" formControlName="name" required maxlength="150" placeholder="Ej. Manicure Gel">
     </div>
     <div class="f">
       <label for="s-category">Categoría</label>
-      <input id="s-category" list="service-categories" formControlName="category" required maxlength="60" placeholder="Ej. Uñas, Cejas, Cabello">
+      <input id="s-category" list="service-categories" formControlName="category" required maxlength="100" placeholder="Ej. Uñas, Cejas, Cabello">
       <datalist id="service-categories">
         @for (category of services.categories(); track category) { <option [value]="category"></option> }
       </datalist>
@@ -28,12 +50,21 @@
     </div>
     <div class="f">
       <label for="s-description">Descripción</label>
-      <textarea id="s-description" maxlength="250" placeholder="Qué incluye el servicio" formControlName="description"></textarea>
+      <textarea id="s-description" maxlength="2000" placeholder="Qué incluye el servicio" formControlName="description"></textarea>
     </div>
     <div class="f">
-      <label for="s-image">URL de imagen (opcional)</label>
-      <input id="s-image" type="url" formControlName="imageUrl" placeholder="https://...">
+      <label for="s-image">URL de imagen externa (opcional)</label>
+      <input id="s-image" type="url" formControlName="imageUrl" placeholder="https://..." (input)="onExternalUrlInput()">
+      @if (hasSelectedFile()) {
+        <span class="mini">Se usará la imagen subida desde tu dispositivo.</span>
+      }
     </div>
+    @if (service) {
+      <label class="check">
+        <input type="checkbox" formControlName="isActive">
+        <span>Activo (visible en el catálogo y reservas)</span>
+      </label>
+    }
     @if (errorMessage()) { <p class="form-aviso">{{ errorMessage() }}</p> }
   </form>
 </app-drawer>

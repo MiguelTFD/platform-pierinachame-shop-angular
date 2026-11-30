@@ -20,6 +20,7 @@ export class ServicesViewComponent {
 
   protected readonly selectedCategory = signal('');
   protected readonly drawerOpen = signal(false);
+  protected readonly editingService = signal<ServiceItem | null>(null);
 
   protected readonly filterOptions = computed(() => [
     { value: '', label: 'Todas', count: this.services.items().length },
@@ -35,6 +36,21 @@ export class ServicesViewComponent {
 
   constructor() {
     afterNextRender(() => void this.services.loadAll().catch(() => undefined));
+  }
+
+  protected openNew(): void {
+    this.editingService.set(null);
+    this.drawerOpen.set(true);
+  }
+
+  protected openEdit(service: ServiceItem): void {
+    this.editingService.set(service);
+    this.drawerOpen.set(true);
+  }
+
+  protected closeDrawer(): void {
+    this.drawerOpen.set(false);
+    this.editingService.set(null);
   }
 
   protected async toggleActive(service: ServiceItem): Promise<void> {

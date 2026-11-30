@@ -153,6 +153,16 @@
                   </optgroup>
                 }
               </select>
+              @if (selectedService(); as svc) {
+                @let svcPhoto = servicesService.imageUrlOf(svc);
+                @if (svcPhoto) {
+                  <div style="display:flex; align-items:center; gap:12px; margin-top:10px; padding:8px; border:1px solid #eadad2; border-radius:12px;">
+                    <img [src]="svcPhoto" [alt]="svc.name" loading="lazy"
+                         style="width:56px; height:56px; border-radius:10px; object-fit:cover; flex:none;">
+                    <small>{{ svc.name }} · {{ svc.durationMinutes }} min · {{ formatCurrency(svc.price) }}{{ svc.description ? ' — ' + svc.description : '' }}</small>
+                  </div>
+                }
+              }
             </div>
           </div>
 

@@ -1,6 +1,6 @@
 <div class="bar">
   <p>{{ filteredServices().length }} {{ selectedCategory() ? 'servicios en ' + selectedCategory() : 'servicios en tu catálogo' }}.</p>
-  <button class="btn-sm" type="button" (click)="drawerOpen.set(true)">
+  <button class="btn-sm" type="button" (click)="openNew()">
     <i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo servicio
   </button>
 </div>
@@ -25,10 +25,20 @@
       </thead>
       <tbody>
         @for (service of filteredServices(); track service.id) {
+          @let photo = services.imageUrlOf(service);
           <tr>
             <td data-label="Servicio">
-              <b>{{ service.name }}</b>
-              <br><span style="color:var(--muted);font-size:13px">#{{ service.id }}{{ service.description ? ' · ' + service.description : '' }}</span>
+              <div class="service-cell">
+                @if (photo) {
+                  <img class="service-thumb" [src]="photo" [alt]="service.name" loading="lazy">
+                } @else {
+                  <span class="service-thumb empty-thumb" aria-hidden="true"><i class="fa-solid fa-scissors"></i></span>
+                }
+                <div>
+                  <b>{{ service.name }}</b>
+                  <br><span style="color:var(--muted);font-size:13px">#{{ service.id }}{{ service.description ? ' · ' + service.description : '' }}</span>
+                </div>
+              </div>
             </td>
             <td data-label="Categoría">{{ service.category }}</td>
             <td data-label="Duración">{{ service.durationMinutes }} min</td>
@@ -39,6 +49,9 @@
               </span>
             </td>
             <td class="acc">
+              <button class="btn-sm btn-ghost" type="button" (click)="openEdit(service)">
+                <i class="fa-solid fa-pen" aria-hidden="true"></i> Editar
+              </button>
               <button class="btn-sm btn-ghost" type="button" (click)="toggleActive(service)">
                 {{ isActive(service) ? 'Desactivar' : 'Activar' }}
               </button>
@@ -58,5 +71,6 @@
 
 <app-service-drawer
   [open]="drawerOpen()"
+  [service]="editingService()"
   [initialCategory]="selectedCategory()"
-  (close)="drawerOpen.set(false)" />
+  (close)="closeDrawer()" />

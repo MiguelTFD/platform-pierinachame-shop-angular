@@ -16,8 +16,18 @@ import { COMMISSION_RATE } from '../../../data/users.data';
         <thead><tr><th>Servicio</th><th>Categoría</th><th>Duración</th><th>Precio</th><th>Tu comisión</th></tr></thead>
         <tbody>
           @for (service of myServices(); track service.id) {
+            @let photo = services.imageUrlOf(service);
             <tr>
-              <td data-label="Servicio"><b>{{ service.name }}</b></td>
+              <td data-label="Servicio">
+                <div class="service-cell">
+                  @if (photo) {
+                    <img class="service-thumb" [src]="photo" [alt]="service.name" loading="lazy">
+                  } @else {
+                    <span class="service-thumb empty-thumb" aria-hidden="true"><i class="fa-solid fa-scissors"></i></span>
+                  }
+                  <b>{{ service.name }}</b>
+                </div>
+              </td>
               <td data-label="Categoría">{{ service.category }}</td>
               <td data-label="Duración">{{ service.durationMinutes }} min</td>
               <td data-label="Precio">{{ formatCurrency(service.price) }}</td>
@@ -34,7 +44,7 @@ import { COMMISSION_RATE } from '../../../data/users.data';
 })
 export class MyServicesViewComponent {
   private readonly auth = inject(AuthService);
-  private readonly services = inject(ServicesService);
+  protected readonly services = inject(ServicesService);
   protected readonly commissionPercent = COMMISSION_RATE * 100;
   protected readonly formatCurrency = formatCurrency;
   protected readonly calculateCommission = calculateCommission;

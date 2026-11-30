@@ -168,10 +168,34 @@
   box-shadow: 0 0 0 3px #fff;
 }
 
-/* ---------- cajón de profesional ---------- */
+/* ---------- cajón de profesional y servicio ---------- */
 .portal .foto-editor { display: flex; align-items: center; gap: 18px; }
 .portal .foto-btn { cursor: pointer; }
 .portal .foto-editor .link-btn { display: block; margin-top: 8px; }
+.portal .service-preview {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 96px;
+  height: 96px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: var(--hazel-soft, #f6efe9);
+  color: var(--muted);
+  font-size: 28px;
+}
+.portal .service-preview img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.portal .service-cell { display: flex; align-items: center; gap: 12px; }
+.portal .service-thumb {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border-radius: 10px;
+  object-fit: cover;
+  display: grid;
+  place-items: center;
+}
+.portal .service-thumb.empty-thumb { background: var(--hazel-soft, #f6efe9); color: var(--muted); font-size: 15px; }
 
 /* ---------- perfil ---------- */
 .portal .perfil { text-align: center; }

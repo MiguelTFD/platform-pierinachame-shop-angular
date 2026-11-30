@@ -4,13 +4,15 @@ import {
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { getApiErrorMessage } from '../../../core/api-error';
+import { IMAGE_ACCEPT_ATTR, readImagePreview, validateImageFile } from '../../../core/media';
+import { ServiceItem, isEntityActive } from '../../../core/models';
 import { ServicesService } from '../../../core/services.service';
 import { notBlankValidator } from '../../../core/validators';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
 
 const FOCUS_DELAY_MS = 120;
 
-/** Side drawer for creating a beauty service via POST /api/v1/services. */
+/** Side drawer for creating or editing a beauty service with multipart image upload. */
 @Component({
   standalone: true,
   selector: 'app-service-drawer',
@@ -19,26 +21,34 @@ const FOCUS_DELAY_MS = 120;
 })
 export class ServiceDrawerComponent implements OnChanges {
   @Input() open = false;
+  @Input() service: ServiceItem | null = null;
   @Input() initialCategory = '';
 
-  @Output() created = new EventEmitter<void>();
+  @Output() saved = new EventEmitter<void>();
   @Output() close = new EventEmitter<void>();
 
   protected readonly services = inject(ServicesService);
+  protected readonly imageAccept = IMAGE_ACCEPT_ATTR;
   private readonly document = inject(DOCUMENT);
   private readonly nameInput = viewChild.required<ElementRef<HTMLInputElement>>('nameInput');
   private lastFocusedElement: HTMLElement | null = null;
   private focusTimer?: ReturnType<typeof setTimeout>;
+  private selectedFile: File | null = null;
+  private preservedImageUrl: string | null = null;
 
+  protected readonly previewUrl = signal('');
+  protected readonly hasSelectedFile = signal(false);
+  protected readonly photoError = signal('');
   protected readonly errorMessage = signal('');
 
   protected readonly form = inject(NonNullableFormBuilder).group({
-    name: ['', [Validators.required, notBlankValidator, Validators.maxLength(80)]],
-    category: ['', [Validators.required, notBlankValidator, Validators.maxLength(60)]],
+    name: ['', [Validators.required, notBlankValidator, Validators.maxLength(150)]],
+    category: ['', [Validators.required, notBlankValidator, Validators.maxLength(100)]],
     durationMinutes: [60, [Validators.required, Validators.min(5)]],
     price: [0, [Validators.required, Validators.min(0)]],
-    description: [''],
+    description: ['', Validators.maxLength(2000)],
     imageUrl: [''],
+    isActive: [true],
   });
 
   constructor() {
@@ -49,15 +59,25 @@ export class ServiceDrawerComponent implements OnChanges {
     if (!changes['open']) return;
     clearTimeout(this.focusTimer);
     this.errorMessage.set('');
+    this.photoError.set('');
+    this.selectedFile = null;
+    this.hasSelectedFile.set(false);
 
     if (this.open) {
+      const current = this.service;
+      const existingUrl = current?.imageUrl ?? null;
+      const isExternalUrl = !!existingUrl && /^https?:\/\//i.test(existingUrl);
+      this.preservedImageUrl = existingUrl;
+      this.previewUrl.set(this.services.imageUrlOf(current));
+
       this.form.reset({
-        name: '',
-        category: this.initialCategory,
-        durationMinutes: 60,
-        price: 0,
-        description: '',
-        imageUrl: '',
+        name: current?.name ?? '',
+        category: current?.category ?? this.initialCategory,
+        durationMinutes: current?.durationMinutes ?? 60,
+        price: current?.price ?? 0,
+        description: current?.description ?? '',
+        imageUrl: isExternalUrl ? existingUrl : '',
+        isActive: current ? isEntityActive(current) : true,
       });
       this.lastFocusedElement = this.document.activeElement as HTMLElement | null;
       this.focusTimer = setTimeout(() => this.nameInput().nativeElement.focus(), FOCUS_DELAY_MS);
@@ -66,26 +86,79 @@ export class ServiceDrawerComponent implements OnChanges {
     }
   }
 
+  protected async selectPhoto(event: Event): Promise<void> {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      this.photoError.set(validationError);
+      return;
+    }
+
+    this.selectedFile = file;
+    this.hasSelectedFile.set(true);
+    this.photoError.set('');
+    this.previewUrl.set(await readImagePreview(file));
+  }
+
+  protected clearPhoto(): void {
+    this.selectedFile = null;
+    this.hasSelectedFile.set(false);
+    this.preservedImageUrl = null;
+    this.photoError.set('');
+    this.form.controls.imageUrl.setValue('');
+    this.previewUrl.set('');
+  }
+
+  protected onExternalUrlInput(): void {
+    if (this.selectedFile) return;
+    const url = this.form.controls.imageUrl.value.trim();
+    this.previewUrl.set(url || (this.preservedImageUrl ? this.services.imageUrlOf({ imageUrl: this.preservedImageUrl }) : ''));
+  }
+
   protected async submit(): Promise<void> {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
       return;
     }
     const values = this.form.getRawValue();
+    const externalUrl = values.imageUrl.trim();
     this.errorMessage.set('');
+
     try {
-      await this.services.create({
-        name: values.name.trim(),
-        category: values.category.trim(),
-        durationMinutes: Number(values.durationMinutes),
-        price: Number(values.price),
-        description: values.description.trim(),
-        ...(values.imageUrl.trim() ? { imageUrl: values.imageUrl.trim() } : {}),
-      });
-      this.created.emit();
+      if (this.service) {
+        const resolvedUrl = externalUrl || this.preservedImageUrl;
+        await this.services.update(this.service.id, {
+          name: values.name.trim(),
+          category: values.category.trim(),
+          durationMinutes: Number(values.durationMinutes),
+          price: Number(values.price),
+          description: values.description.trim(),
+          imageUrl: resolvedUrl,
+          isActive: values.isActive,
+        });
+        if (this.selectedFile) {
+          await this.services.uploadImage(this.service.id, this.selectedFile);
+        }
+      } else {
+        await this.services.create({
+          name: values.name.trim(),
+          category: values.category.trim(),
+          durationMinutes: Number(values.durationMinutes),
+          price: Number(values.price),
+          description: values.description.trim(),
+          ...(!this.selectedFile && externalUrl ? { imageUrl: externalUrl } : {}),
+        }, this.selectedFile);
+      }
+      this.saved.emit();
       this.close.emit();
     } catch (error) {
-      this.errorMessage.set(getApiErrorMessage(error, 'No se pudo crear el servicio.'));
+      this.errorMessage.set(
+        getApiErrorMessage(error, this.service ? 'No se pudo actualizar el servicio.' : 'No se pudo crear el servicio.'),
+      );
     }
   }
 }

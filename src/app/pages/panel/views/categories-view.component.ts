@@ -37,14 +37,25 @@ import { ServiceDrawerComponent } from '../service-drawer/service-drawer.compone
 
           <div class="cat-detalle">
             @for (service of categoryServices; track service.id) {
+              @let photo = services.imageUrlOf(service);
               <div class="cat-servicio">
-                <div>
-                  <b>{{ service.name }}</b>
-                  <span class="mini">{{ service.durationMinutes }} min · {{ formatCurrency(service.price) }}</span>
+                <div class="service-cell">
+                  @if (photo) {
+                    <img class="service-thumb" [src]="photo" [alt]="service.name" loading="lazy">
+                  } @else {
+                    <span class="service-thumb empty-thumb" aria-hidden="true"><i class="fa-solid fa-scissors"></i></span>
+                  }
+                  <div>
+                    <b>{{ service.name }}</b>
+                    <span class="mini">{{ service.durationMinutes }} min · {{ formatCurrency(service.price) }}</span>
+                  </div>
                 </div>
                 <span class="tag" [class.on]="isActive(service)" [class.off]="!isActive(service)">
                   {{ isActive(service) ? 'Activo' : 'Inactivo' }}
                 </span>
+                <button class="btn-sm btn-ghost" type="button" (click)="openEditService(service)">
+                  <i class="fa-solid fa-pen" aria-hidden="true"></i> Editar
+                </button>
                 <button class="btn-sm btn-ghost" type="button" (click)="toggleService(service.id)">
                   {{ expandedServiceId() === service.id ? 'Ocultar especialistas' : 'Especialistas' }}
                 </button>
@@ -82,8 +93,9 @@ import { ServiceDrawerComponent } from '../service-drawer/service-drawer.compone
 
     <app-service-drawer
       [open]="drawerOpen()"
+      [service]="editingService()"
       [initialCategory]="drawerCategory()"
-      (close)="drawerOpen.set(false)" />
+      (close)="closeDrawer()" />
   `
 })
 export class CategoriesViewComponent {
@@ -98,6 +110,7 @@ export class CategoriesViewComponent {
   protected readonly assignedIds = signal<Set<string>>(new Set());
   protected readonly drawerOpen = signal(false);
   protected readonly drawerCategory = signal('');
+  protected readonly editingService = signal<ServiceItem | null>(null);
 
   protected readonly servicesByCategory = computed(() => {
     const map = new Map<string, ServiceItem[]>();
@@ -116,8 +129,20 @@ export class CategoriesViewComponent {
   }
 
   protected openNewService(category: string): void {
+    this.editingService.set(null);
     this.drawerCategory.set(category);
     this.drawerOpen.set(true);
+  }
+
+  protected openEditService(service: ServiceItem): void {
+    this.editingService.set(service);
+    this.drawerCategory.set(service.category);
+    this.drawerOpen.set(true);
+  }
+
+  protected closeDrawer(): void {
+    this.drawerOpen.set(false);
+    this.editingService.set(null);
   }
 
   protected async toggleService(serviceId: number): Promise<void> {
