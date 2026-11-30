@@ -5,15 +5,16 @@ import { CatalogBrand, CatalogCategory, CatalogProduct, isEntityActive } from '.
 import { NotificationsService } from '../../../core/notifications.service';
 import { ProductsService } from '../../../core/products.service';
 import { readEventValue } from '../../../core/validators';
+import { CategoryDrawerComponent, CategoryFormSubmission } from '../drawers/category-drawer.component';
 import { ProductDrawerComponent } from '../drawers/product-drawer.component';
 
 type CatalogTab = 'products' | 'brands' | 'categories';
 
-/** Retail catalog management: Products, Brands, and Product Categories CRUD. */
+/** Retail catalog management: Products, Brands, and Product Categories (with image uploads) CRUD. */
 @Component({
   standalone: true,
   selector: 'app-inventory-view',
-  imports: [ProductDrawerComponent],
+  imports: [ProductDrawerComponent, CategoryDrawerComponent],
   template: `
     <div class="filtro-chips" role="tablist" aria-label="Secciones de catálogo" style="margin-bottom:14px;">
       <button type="button" class="chip-filtro" role="tab" [class.on]="activeTab() === 'products'"
@@ -68,10 +69,9 @@ type CatalogTab = 'products' | 'brands' | 'categories';
       }
 
       @case ('brands') {
-        <form class="bar" (submit)="saveBrand($event, brandNameInput, brandDescInput)">
+        <form class="bar" (submit)="saveBrand($event, brandNameInput)">
           <div class="filtros">
-            <input class="campo" #brandNameInput [value]="editingBrand()?.name ?? ''" placeholder="Nombre de la marca (ej. OPI)" maxlength="60" required aria-label="Nombre de la marca">
-            <input class="campo" #brandDescInput [value]="editingBrand()?.description ?? ''" placeholder="Descripción (opcional)" maxlength="160" aria-label="Descripción de la marca">
+            <input class="campo" #brandNameInput [value]="editingBrand()?.name ?? ''" placeholder="Nombre de la marca (ej. OPI)" maxlength="100" required aria-label="Nombre de la marca">
             <button class="btn-sm" type="submit">
               <i class="fa-solid" [class.fa-check]="!!editingBrand()" [class.fa-plus]="!editingBrand()"></i>
               {{ editingBrand() ? 'Actualizar marca' : 'Crear marca' }}
@@ -85,12 +85,11 @@ type CatalogTab = 'products' | 'brands' | 'categories';
         @if (products.brands().length) {
           <div class="table-wrap">
             <table class="tabla-movil">
-              <thead><tr><th>Marca</th><th>Descripción</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead>
+              <thead><tr><th>Marca</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead>
               <tbody>
                 @for (brand of products.brands(); track brand.id) {
                   <tr>
                     <td data-label="Marca"><b>{{ brand.name }}</b><br><span class="mini">#{{ brand.id }}</span></td>
-                    <td data-label="Descripción">{{ brand.description || '—' }}</td>
                     <td data-label="Estado">
                       <span class="tag" [class.on]="isActive(brand)" [class.off]="!isActive(brand)">
                         {{ isActive(brand) ? 'Activa' : 'Inactiva' }}
@@ -115,37 +114,42 @@ type CatalogTab = 'products' | 'brands' | 'categories';
       }
 
       @case ('categories') {
-        <form class="bar" (submit)="saveCategory($event, catNameInput, catDescInput)">
-          <div class="filtros">
-            <input class="campo" #catNameInput [value]="editingCategory()?.name ?? ''" placeholder="Categoría de producto (ej. Cabello)" maxlength="60" required aria-label="Nombre de categoría">
-            <input class="campo" #catDescInput [value]="editingCategory()?.description ?? ''" placeholder="Descripción (opcional)" maxlength="160" aria-label="Descripción de categoría">
-            <button class="btn-sm" type="submit">
-              <i class="fa-solid" [class.fa-check]="!!editingCategory()" [class.fa-plus]="!editingCategory()"></i>
-              {{ editingCategory() ? 'Actualizar categoría' : 'Crear categoría' }}
-            </button>
-            @if (editingCategory()) {
-              <button class="btn-sm btn-ghost" type="button" (click)="editingCategory.set(null)">Cancelar</button>
-            }
-          </div>
-        </form>
+        <div class="bar">
+          <p>{{ products.categories().length }} categorías de productos registradas.</p>
+          <button class="btn-sm" type="button" (click)="openNewCategory()">
+            <i class="fa-solid fa-plus" aria-hidden="true"></i> Nueva categoría
+          </button>
+        </div>
 
         @if (products.categories().length) {
           <div class="table-wrap">
             <table class="tabla-movil">
-              <thead><tr><th>Categoría</th><th>Descripción</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead>
+              <thead><tr><th>Categoría</th><th>Estado</th><th><span class="sr">Acciones</span></th></tr></thead>
               <tbody>
                 @for (category of products.categories(); track category.id) {
+                  @let photo = products.categoryImageUrlOf(category);
                   <tr>
-                    <td data-label="Categoría"><b>{{ category.name }}</b><br><span class="mini">#{{ category.id }}</span></td>
-                    <td data-label="Descripción">{{ category.description || '—' }}</td>
+                    <td data-label="Categoría">
+                      <div class="service-cell">
+                        @if (photo) {
+                          <img class="service-thumb" [src]="photo" [alt]="category.name" loading="lazy">
+                        } @else {
+                          <span class="service-thumb empty-thumb" aria-hidden="true"><i class="fa-solid fa-tags"></i></span>
+                        }
+                        <div>
+                          <b>{{ category.name }}</b>
+                          <br><span class="mini">#{{ category.id }}</span>
+                        </div>
+                      </div>
+                    </td>
                     <td data-label="Estado">
                       <span class="tag" [class.on]="isActive(category)" [class.off]="!isActive(category)">
                         {{ isActive(category) ? 'Activa' : 'Inactiva' }}
                       </span>
                     </td>
                     <td class="acc">
-                      <button class="icon-btn" type="button" [attr.aria-label]="'Editar categoría ' + category.name" (click)="editingCategory.set(category)">
-                        <i class="fa-solid fa-pen"></i>
+                      <button class="btn-sm btn-ghost" type="button" (click)="openEditCategory(category)">
+                        <i class="fa-solid fa-pen" aria-hidden="true"></i> Editar
                       </button>
                       <button class="btn-sm btn-ghost" type="button" (click)="toggleCategoryActive(category)">
                         {{ isActive(category) ? 'Desactivar' : 'Activar' }}
@@ -157,12 +161,24 @@ type CatalogTab = 'products' | 'brands' | 'categories';
             </table>
           </div>
         } @else {
-          <div class="empty"><i class="fa-solid fa-tags"></i><h2>Sin categorías de productos</h2><p>Crea una categoría arriba para organizar tus productos.</p></div>
+          <div class="empty"><i class="fa-solid fa-tags"></i><h2>Sin categorías de productos</h2><p>Crea una categoría con “Nueva categoría” para organizar tus productos.</p></div>
         }
       }
     }
 
     <app-product-drawer [open]="drawerOpen()" (close)="drawerOpen.set(false)" />
+
+    <app-category-drawer
+      [open]="categoryDrawerOpen()"
+      [title]="editingCategory() ? 'Editar categoría de producto' : 'Nueva categoría de producto'"
+      [saveLabel]="editingCategory() ? 'Guardar cambios' : 'Crear categoría'"
+      namePlaceholder="Ej. Esmaltes, Cuidado Capilar"
+      [showDescription]="false"
+      [initialName]="editingCategory()?.name ?? ''"
+      [initialImageUrl]="editingCategory()?.imageUrl"
+      [errorMessage]="categoryDrawerError()"
+      (save)="saveCategory($event)"
+      (close)="closeCategoryDrawer()" />
   `
 })
 export class InventoryViewComponent {
@@ -176,7 +192,9 @@ export class InventoryViewComponent {
   protected readonly searchQuery = signal('');
   protected readonly drawerOpen = signal(false);
   protected readonly editingBrand = signal<CatalogBrand | null>(null);
+  protected readonly categoryDrawerOpen = signal(false);
   protected readonly editingCategory = signal<CatalogCategory | null>(null);
+  protected readonly categoryDrawerError = signal('');
 
   protected readonly filteredProducts = computed(() => {
     const query = this.searchQuery().trim().toLowerCase();
@@ -205,22 +223,20 @@ export class InventoryViewComponent {
     }
   }
 
-  protected async saveBrand(event: Event, nameInput: HTMLInputElement, descInput: HTMLInputElement): Promise<void> {
+  protected async saveBrand(event: Event, nameInput: HTMLInputElement): Promise<void> {
     event.preventDefault();
     const name = nameInput.value.trim();
-    const description = descInput.value.trim();
     if (!name) return;
 
     const editing = this.editingBrand();
     try {
       if (editing) {
-        await this.products.updateBrand(editing.id, { name, ...(description ? { description } : {}) });
+        await this.products.updateBrand(editing.id, { name });
         this.editingBrand.set(null);
       } else {
-        await this.products.createBrand({ name, ...(description ? { description } : {}) });
+        await this.products.createBrand({ name });
       }
       nameInput.value = '';
-      descInput.value = '';
     } catch (error) {
       this.notifications.show('Error al guardar marca', getApiErrorMessage(error));
     }
@@ -235,24 +251,45 @@ export class InventoryViewComponent {
     }
   }
 
-  protected async saveCategory(event: Event, nameInput: HTMLInputElement, descInput: HTMLInputElement): Promise<void> {
-    event.preventDefault();
-    const name = nameInput.value.trim();
-    const description = descInput.value.trim();
-    if (!name) return;
+  protected openNewCategory(): void {
+    this.editingCategory.set(null);
+    this.categoryDrawerError.set('');
+    this.categoryDrawerOpen.set(true);
+  }
 
+  protected openEditCategory(category: CatalogCategory): void {
+    this.editingCategory.set(category);
+    this.categoryDrawerError.set('');
+    this.categoryDrawerOpen.set(true);
+  }
+
+  protected closeCategoryDrawer(): void {
+    this.categoryDrawerOpen.set(false);
+    this.editingCategory.set(null);
+    this.categoryDrawerError.set('');
+  }
+
+  protected async saveCategory(submission: CategoryFormSubmission): Promise<void> {
+    this.categoryDrawerError.set('');
     const editing = this.editingCategory();
     try {
       if (editing) {
-        await this.products.updateCategory(editing.id, { name, ...(description ? { description } : {}) });
-        this.editingCategory.set(null);
+        await this.products.updateCategory(editing.id, {
+          name: submission.name,
+          imageUrl: submission.imageUrl,
+        });
+        if (submission.file) {
+          await this.products.uploadCategoryImage(editing.id, submission.file);
+        }
       } else {
-        await this.products.createCategory({ name, ...(description ? { description } : {}) });
+        await this.products.createCategory({
+          name: submission.name,
+          ...(!submission.file && submission.imageUrl ? { imageUrl: submission.imageUrl } : {}),
+        }, submission.file);
       }
-      nameInput.value = '';
-      descInput.value = '';
+      this.closeCategoryDrawer();
     } catch (error) {
-      this.notifications.show('Error al guardar categoría', getApiErrorMessage(error));
+      this.categoryDrawerError.set(getApiErrorMessage(error, 'No se pudo guardar la categoría.'));
     }
   }
 

@@ -1,7 +1,7 @@
 import { Component, afterNextRender, inject, signal } from '@angular/core';
 import { AuthService } from '../../../core/auth.service';
 import { calculateCommission, formatCurrency } from '../../../core/format';
-import { ServiceItem } from '../../../core/models';
+import { ServiceItem, serviceCategoryLabel } from '../../../core/models';
 import { ServicesService } from '../../../core/services.service';
 import { COMMISSION_RATE } from '../../../data/users.data';
 
@@ -28,7 +28,7 @@ import { COMMISSION_RATE } from '../../../data/users.data';
                   <b>{{ service.name }}</b>
                 </div>
               </td>
-              <td data-label="Categoría">{{ service.category }}</td>
+              <td data-label="Categoría">{{ categoryLabel(service) }}</td>
               <td data-label="Duración">{{ service.durationMinutes }} min</td>
               <td data-label="Precio">{{ formatCurrency(service.price) }}</td>
               <td data-label="Tu comisión">{{ formatCurrency(calculateCommission(service.price)) }}</td>
@@ -48,6 +48,7 @@ export class MyServicesViewComponent {
   protected readonly commissionPercent = COMMISSION_RATE * 100;
   protected readonly formatCurrency = formatCurrency;
   protected readonly calculateCommission = calculateCommission;
+  protected readonly categoryLabel = serviceCategoryLabel;
 
   protected readonly myServices = signal<ServiceItem[]>([]);
 

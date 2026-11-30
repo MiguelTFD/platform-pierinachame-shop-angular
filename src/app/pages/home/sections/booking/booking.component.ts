@@ -13,7 +13,7 @@ import {
 import {
   appointmentStatusCssClass, appointmentStatusLabel, formatCurrency, normalizeTimeHHMM, paymentStatusLabel,
 } from '../../../../core/format';
-import { Appointment, TimeSlot } from '../../../../core/models';
+import { Appointment, TimeSlot, serviceCategoryLabel } from '../../../../core/models';
 import { SchedulesService, applySlotEvent } from '../../../../core/schedules.service';
 import { ServicesService } from '../../../../core/services.service';
 import {
@@ -95,9 +95,10 @@ export class BookingComponent {
   protected readonly serviceGroups = computed(() => {
     const grouped = new Map<string, { id: number; name: string; price: number; durationMinutes: number }[]>();
     for (const service of this.servicesService.activeItems()) {
-      const list = grouped.get(service.category) ?? [];
+      const category = serviceCategoryLabel(service);
+      const list = grouped.get(category) ?? [];
       list.push(service);
-      grouped.set(service.category, list);
+      grouped.set(category, list);
     }
     return [...grouped.entries()].map(([category, services]) => ({ category, services }));
   });

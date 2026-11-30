@@ -32,11 +32,16 @@
       <input #nameInput id="s-name" formControlName="name" required maxlength="150" placeholder="Ej. Manicure Gel">
     </div>
     <div class="f">
-      <label for="s-category">Categoría</label>
-      <input id="s-category" list="service-categories" formControlName="category" required maxlength="100" placeholder="Ej. Uñas, Cejas, Cabello">
-      <datalist id="service-categories">
-        @for (category of services.categories(); track category) { <option [value]="category"></option> }
-      </datalist>
+      <label for="s-category">Categoría de servicio</label>
+      <select id="s-category" formControlName="categoryId" required>
+        <option value="" disabled>Selecciona una categoría…</option>
+        @for (category of categoryOptions(); track category.id) {
+          <option [value]="'' + category.id">{{ category.name }}</option>
+        }
+      </select>
+      @if (!categoryOptions().length) {
+        <span class="mini">Aún no hay categorías activas. Créala primero en “Categorías de servicios”.</span>
+      }
     </div>
     <div class="row2">
       <div class="f">

@@ -1,14 +1,20 @@
 import { Component, afterNextRender, computed, inject, signal } from '@angular/core';
 import { getApiErrorMessage } from '../../../core/api-error';
 import { formatCurrency } from '../../../core/format';
-import { ServiceItem, SpecialistProfile, isEntityActive, specialistFullName } from '../../../core/models';
+import {
+  ServiceItem,
+  SpecialistProfile,
+  isEntityActive,
+  serviceCategoryLabel,
+  specialistFullName,
+} from '../../../core/models';
 import { NotificationsService } from '../../../core/notifications.service';
 import { ProfessionalsService } from '../../../core/professionals.service';
 import { ServicesService } from '../../../core/services.service';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 import { ServiceDrawerComponent } from '../service-drawer/service-drawer.component';
 
-/** Categories & N:M Service ↔ Specialist assignments via /api/v1/services/{id}/specialists/{specialistId}. */
+/** N:M Service ↔ Specialist assignments grouped by Service Category. */
 @Component({
   standalone: true,
   selector: 'app-categories-view',
@@ -16,27 +22,26 @@ import { ServiceDrawerComponent } from '../service-drawer/service-drawer.compone
   template: `
     <div class="bar">
       <p>Asigna qué especialistas realizan cada servicio (relación N:M en vivo con el backend).</p>
-      <button class="btn-sm" type="button" (click)="openNewService('')"><i class="fa-solid fa-plus"></i> Nuevo servicio</button>
+      <button class="btn-sm" type="button" (click)="openNewService(null)"><i class="fa-solid fa-plus"></i> Nuevo servicio</button>
     </div>
 
     <div class="cat-lista">
-      @for (category of services.categories(); track category) {
-        @let categoryServices = servicesByCategory().get(category) ?? [];
+      @for (group of groupedCategories(); track group.key) {
         <article class="cat-card abierta">
           <div class="cat-head">
             <div class="cat-titulo">
-              <h3>{{ category }}</h3>
-              <span class="mini">{{ categoryServices.length }} {{ categoryServices.length === 1 ? 'servicio' : 'servicios' }}</span>
+              <h3>{{ group.name }}</h3>
+              <span class="mini">{{ group.services.length }} {{ group.services.length === 1 ? 'servicio' : 'servicios' }}</span>
             </div>
             <div class="card-acc">
-              <button class="btn-sm btn-ghost" type="button" (click)="openNewService(category)">
+              <button class="btn-sm btn-ghost" type="button" (click)="openNewService(group.id)">
                 <i class="fa-solid fa-plus"></i> Agregar servicio
               </button>
             </div>
           </div>
 
           <div class="cat-detalle">
-            @for (service of categoryServices; track service.id) {
+            @for (service of group.services; track service.id) {
               @let photo = services.imageUrlOf(service);
               <div class="cat-servicio">
                 <div class="service-cell">
@@ -85,8 +90,8 @@ import { ServiceDrawerComponent } from '../service-drawer/service-drawer.compone
       } @empty {
         <div class="empty">
           <i class="fa-solid fa-tags"></i>
-          <h2>Aún no hay categorías</h2>
-          <p>Crea tu primer servicio para generar su categoría.</p>
+          <h2>Aún no hay servicios asignables</h2>
+          <p>Crea primero una categoría en “Categorías de servicios” y agrega tus servicios.</p>
         </div>
       }
     </div>
@@ -94,7 +99,7 @@ import { ServiceDrawerComponent } from '../service-drawer/service-drawer.compone
     <app-service-drawer
       [open]="drawerOpen()"
       [service]="editingService()"
-      [initialCategory]="drawerCategory()"
+      [initialCategoryId]="drawerCategoryId()"
       (close)="closeDrawer()" />
   `
 })
@@ -109,34 +114,44 @@ export class CategoriesViewComponent {
   protected readonly expandedServiceId = signal<number | null>(null);
   protected readonly assignedIds = signal<Set<string>>(new Set());
   protected readonly drawerOpen = signal(false);
-  protected readonly drawerCategory = signal('');
+  protected readonly drawerCategoryId = signal<number | null>(null);
   protected readonly editingService = signal<ServiceItem | null>(null);
 
-  protected readonly servicesByCategory = computed(() => {
-    const map = new Map<string, ServiceItem[]>();
-    for (const service of this.services.items()) {
-      const list = map.get(service.category) ?? [];
-      list.push(service);
-      map.set(service.category, list);
+  protected readonly groupedCategories = computed(() => {
+    const map = new Map<string, { key: string; id: number | null; name: string; services: ServiceItem[] }>();
+    for (const cat of this.services.serviceCategories()) {
+      const key = `id:${cat.id}`;
+      map.set(key, { key, id: cat.id, name: cat.name, services: [] });
     }
-    return map;
+    for (const service of this.services.items()) {
+      const name = serviceCategoryLabel(service);
+      const key = service.categoryId != null ? `id:${service.categoryId}` : `name:${name}`;
+      const existing = map.get(key) ?? { key, id: service.categoryId ?? null, name, services: [] };
+      existing.services.push(service);
+      map.set(key, existing);
+    }
+    return [...map.values()].filter((group) => group.services.length > 0);
   });
 
   constructor() {
     afterNextRender(() => {
-      void Promise.allSettled([this.services.loadAll(), this.professionals.loadAllStaff()]);
+      void Promise.allSettled([
+        this.services.loadCategories(),
+        this.services.loadAll(),
+        this.professionals.loadAllStaff(),
+      ]);
     });
   }
 
-  protected openNewService(category: string): void {
+  protected openNewService(categoryId: number | null): void {
     this.editingService.set(null);
-    this.drawerCategory.set(category);
+    this.drawerCategoryId.set(categoryId);
     this.drawerOpen.set(true);
   }
 
   protected openEditService(service: ServiceItem): void {
     this.editingService.set(service);
-    this.drawerCategory.set(service.category);
+    this.drawerCategoryId.set(service.categoryId ?? null);
     this.drawerOpen.set(true);
   }
 

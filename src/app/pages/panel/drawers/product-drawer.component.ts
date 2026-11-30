@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { FormArray, FormControl, FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { getApiErrorMessage } from '../../../core/api-error';
+import { IMAGE_ACCEPT_ATTR, validateImageFile } from '../../../core/media';
 import { ProductsService } from '../../../core/products.service';
 import { notBlankValidator } from '../../../core/validators';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
@@ -56,11 +57,7 @@ type SkuFormGroup = FormGroup<{
             <div class="panel-box" style="margin-top:8px; padding:12px;">
               <div class="f">
                 <label for="new-brand-name">Nombre de la marca</label>
-                <input id="new-brand-name" [formControl]="newBrandName" maxlength="60" placeholder="Ej. OPI, PhiBrows">
-              </div>
-              <div class="f">
-                <label for="new-brand-desc">Descripción (opcional)</label>
-                <input id="new-brand-desc" [formControl]="newBrandDesc" maxlength="160" placeholder="Breve descripción">
+                <input id="new-brand-name" [formControl]="newBrandName" maxlength="100" placeholder="Ej. OPI, PhiBrows">
               </div>
               @if (brandError()) { <p class="form-aviso">{{ brandError() }}</p> }
               <button type="button" class="btn-sm" [disabled]="creatingBrand()" (click)="createBrandInline()">
@@ -102,11 +99,14 @@ type SkuFormGroup = FormGroup<{
             <div class="panel-box" style="margin-top:8px; padding:12px;">
               <div class="f">
                 <label for="new-cat-name">Nombre de la categoría</label>
-                <input id="new-cat-name" [formControl]="newCategoryName" maxlength="60" placeholder="Ej. Cuidado Capilar">
+                <input id="new-cat-name" [formControl]="newCategoryName" maxlength="100" placeholder="Ej. Esmaltes">
               </div>
               <div class="f">
-                <label for="new-cat-desc">Descripción (opcional)</label>
-                <input id="new-cat-desc" [formControl]="newCategoryDesc" maxlength="160" placeholder="Breve descripción">
+                <label class="btn-sm btn-ghost foto-btn" style="width:fit-content;">
+                  <i class="fa-solid fa-camera"></i> {{ newCategoryFileName() ? 'Cambiar foto' : 'Subir foto (opcional)' }}
+                  <input type="file" [accept]="imageAccept" (change)="selectInlineCategoryPhoto($event)" hidden>
+                </label>
+                @if (newCategoryFileName()) { <span class="mini">{{ newCategoryFileName() }}</span> }
               </div>
               @if (categoryError()) { <p class="form-aviso">{{ categoryError() }}</p> }
               <button type="button" class="btn-sm" [disabled]="creatingCategory()" (click)="createCategoryInline()">
@@ -167,10 +167,12 @@ export class ProductDrawerComponent implements OnChanges {
   protected readonly categoryError = signal('');
   protected readonly errorMessage = signal('');
 
+  protected readonly imageAccept = IMAGE_ACCEPT_ATTR;
+  protected readonly newCategoryFileName = signal('');
+  private newCategoryFile: File | null = null;
+
   protected readonly newBrandName = this.fb.control('', [Validators.required, notBlankValidator]);
-  protected readonly newBrandDesc = this.fb.control('');
   protected readonly newCategoryName = this.fb.control('', [Validators.required, notBlankValidator]);
-  protected readonly newCategoryDesc = this.fb.control('');
 
   protected readonly form = this.fb.group({
     name: ['', [Validators.required, notBlankValidator]],
@@ -193,9 +195,9 @@ export class ProductDrawerComponent implements OnChanges {
     this.showNewCategory.set(false);
     this.selectedCategoryIds.set([]);
     this.newBrandName.reset('');
-    this.newBrandDesc.reset('');
     this.newCategoryName.reset('');
-    this.newCategoryDesc.reset('');
+    this.newCategoryFile = null;
+    this.newCategoryFileName.set('');
 
     this.skusArray.clear();
     this.skusArray.push(this.createSkuGroup());
@@ -222,6 +224,21 @@ export class ProductDrawerComponent implements OnChanges {
       list.includes(categoryId) ? list.filter((id) => id !== categoryId) : [...list, categoryId]);
   }
 
+  protected selectInlineCategoryPhoto(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      this.categoryError.set(validationError);
+      return;
+    }
+    this.newCategoryFile = file;
+    this.newCategoryFileName.set(file.name);
+    this.categoryError.set('');
+  }
+
   protected async createBrandInline(): Promise<void> {
     if (this.newBrandName.invalid) {
       this.brandError.set('Escribe el nombre de la marca.');
@@ -232,11 +249,9 @@ export class ProductDrawerComponent implements OnChanges {
     try {
       const created = await this.products.createBrand({
         name: this.newBrandName.value.trim(),
-        ...(this.newBrandDesc.value.trim() ? { description: this.newBrandDesc.value.trim() } : {}),
       });
       this.form.controls.brandId.setValue(created.id);
       this.newBrandName.reset('');
-      this.newBrandDesc.reset('');
       this.showNewBrand.set(false);
     } catch (error) {
       this.brandError.set(getApiErrorMessage(error, 'No se pudo crear la marca.'));
@@ -253,14 +268,15 @@ export class ProductDrawerComponent implements OnChanges {
     this.creatingCategory.set(true);
     this.categoryError.set('');
     try {
-      const created = await this.products.createCategory({
-        name: this.newCategoryName.value.trim(),
-        ...(this.newCategoryDesc.value.trim() ? { description: this.newCategoryDesc.value.trim() } : {}),
-      });
+      const created = await this.products.createCategory(
+        { name: this.newCategoryName.value.trim() },
+        this.newCategoryFile,
+      );
       this.selectedCategoryIds.update((list) =>
         list.includes(created.id) ? list : [...list, created.id]);
       this.newCategoryName.reset('');
-      this.newCategoryDesc.reset('');
+      this.newCategoryFile = null;
+      this.newCategoryFileName.set('');
       this.showNewCategory.set(false);
     } catch (error) {
       this.categoryError.set(getApiErrorMessage(error, 'No se pudo crear la categoría de producto.'));

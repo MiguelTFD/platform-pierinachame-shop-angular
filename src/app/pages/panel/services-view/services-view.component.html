@@ -1,17 +1,19 @@
 <div class="bar">
-  <p>{{ filteredServices().length }} {{ selectedCategory() ? 'servicios en ' + selectedCategory() : 'servicios en tu catálogo' }}.</p>
+  <div class="filtros">
+    <select class="campo" aria-label="Filtrar por categoría de servicio"
+            [value]="selectedCategoryId() ?? ''" (change)="onCategoryFilterChange($event)">
+      <option value="">Todas las categorías ({{ services.items().length }})</option>
+      @for (category of services.serviceCategories(); track category.id) {
+        <option [value]="'' + category.id">
+          {{ category.name }} ({{ categoryCounts().get(category.id) ?? 0 }})
+        </option>
+      }
+    </select>
+    <p>{{ filteredServices().length }} {{ selectedCategoryName() ? 'servicios en ' + selectedCategoryName() : 'servicios en tu catálogo' }}.</p>
+  </div>
   <button class="btn-sm" type="button" (click)="openNew()">
     <i class="fa-solid fa-plus" aria-hidden="true"></i> Nuevo servicio
   </button>
-</div>
-
-<div class="filtro-chips" role="tablist" aria-label="Filtrar por categoría">
-  @for (option of filterOptions(); track option.value) {
-    <button type="button" class="chip-filtro" role="tab" [class.on]="selectedCategory() === option.value"
-            [attr.aria-selected]="selectedCategory() === option.value" (click)="selectedCategory.set(option.value)">
-      {{ option.label }} <span>{{ option.count }}</span>
-    </button>
-  }
 </div>
 
 @if (filteredServices().length) {
@@ -40,7 +42,7 @@
                 </div>
               </div>
             </td>
-            <td data-label="Categoría">{{ service.category }}</td>
+            <td data-label="Categoría">{{ categoryLabel(service) }}</td>
             <td data-label="Duración">{{ service.durationMinutes }} min</td>
             <td data-label="Precio">{{ formatCurrency(service.price) }}</td>
             <td data-label="Estado">
@@ -64,7 +66,7 @@
 } @else {
   <div class="empty">
     <i class="fa-solid fa-scissors" aria-hidden="true"></i>
-    <h2>{{ selectedCategory() ? 'Sin servicios en ' + selectedCategory() : 'Aún no hay servicios' }}</h2>
+    <h2>{{ selectedCategoryName() ? 'Sin servicios en ' + selectedCategoryName() : 'Aún no hay servicios' }}</h2>
     <p>Crea uno con “Nuevo servicio”.</p>
   </div>
 }
@@ -72,5 +74,5 @@
 <app-service-drawer
   [open]="drawerOpen()"
   [service]="editingService()"
-  [initialCategory]="selectedCategory()"
+  [initialCategoryId]="selectedCategoryId()"
   (close)="closeDrawer()" />

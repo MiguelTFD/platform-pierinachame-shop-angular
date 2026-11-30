@@ -4,6 +4,7 @@ import { Component } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { apiUrl } from '../../../core/api.config';
 import { ServiceItem } from '../../../core/models';
+import { ServicesService } from '../../../core/services.service';
 import { ServiceDrawerComponent } from './service-drawer.component';
 
 @Component({
@@ -13,7 +14,7 @@ import { ServiceDrawerComponent } from './service-drawer.component';
     <app-service-drawer
       [open]="open"
       [service]="service"
-      [initialCategory]="initialCategory"
+      [initialCategoryId]="initialCategoryId"
       (saved)="savedCount = savedCount + 1"
       (close)="closed = true" />
   `,
@@ -21,7 +22,7 @@ import { ServiceDrawerComponent } from './service-drawer.component';
 class HostServiceDrawerComponent {
   open = false;
   service: ServiceItem | null = null;
-  initialCategory = '';
+  initialCategoryId: number | null = null;
   savedCount = 0;
   closed = false;
 }
@@ -39,6 +40,7 @@ function flushAsync(): Promise<void> {
 
 describe('ServiceDrawerComponent', () => {
   let httpMock: HttpTestingController;
+  let servicesService: ServicesService;
 
   beforeEach(() => {
     TestBed.configureTestingModule({
@@ -46,16 +48,21 @@ describe('ServiceDrawerComponent', () => {
       providers: [provideHttpClient(), provideHttpClientTesting()],
     });
     httpMock = TestBed.inject(HttpTestingController);
+    servicesService = TestBed.inject(ServicesService);
+    servicesService.serviceCategories.set([
+      { id: 1, name: 'Uñas', description: 'Manicure y pedicure', isActive: true },
+      { id: 2, name: 'Pestañas', description: 'Lifting y extensiones', isActive: true },
+    ]);
   });
 
   afterEach(() => {
     httpMock.verify();
   });
 
-  it('creates a service with an uploaded image via POST /api/v1/services/with-image', async () => {
+  it('creates a service with selected categoryId and uploaded image via POST /api/v1/services/with-image', async () => {
     const fixture = TestBed.createComponent(HostServiceDrawerComponent);
     fixture.componentInstance.open = true;
-    fixture.componentInstance.initialCategory = 'Uñas';
+    fixture.componentInstance.initialCategoryId = 1;
     fixture.detectChanges();
 
     const nameInput = fixture.nativeElement.querySelector('#s-name') as HTMLInputElement;
@@ -69,7 +76,7 @@ describe('ServiceDrawerComponent', () => {
     const fileInput = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
     const file = new File(['image-bytes'], 'manicure.webp', { type: 'image/webp' });
     attachFile(fileInput, file);
-    await fixture.whenStable();
+    await flushAsync();
     fixture.detectChanges();
 
     const form = fixture.nativeElement.querySelector('#service-form') as HTMLFormElement;
@@ -81,7 +88,7 @@ describe('ServiceDrawerComponent', () => {
     expect(body instanceof FormData).toBeTrue();
     expect(JSON.parse(await (body.get('data') as Blob).text())).toEqual({
       name: 'Manicure Gel',
-      category: 'Uñas',
+      categoryId: 1,
       durationMinutes: 60,
       price: 80,
       description: '',
@@ -91,7 +98,8 @@ describe('ServiceDrawerComponent', () => {
     req.flush({
       id: 1,
       name: 'Manicure Gel',
-      category: 'Uñas',
+      categoryId: 1,
+      categoryName: 'Uñas',
       durationMinutes: 60,
       price: 80,
       description: '',
@@ -111,19 +119,20 @@ describe('ServiceDrawerComponent', () => {
 
     const fileInput = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
     attachFile(fileInput, new File(['gif'], 'bad.gif', { type: 'image/gif' }));
-    await fixture.whenStable();
+    await flushAsync();
     fixture.detectChanges();
 
     expect(fixture.nativeElement.textContent).toContain('Solo se permiten imágenes JPEG, PNG o WEBP.');
   });
 
-  it('edits an existing service via PUT and replaces its photo via POST /{id}/image', async () => {
+  it('edits an existing service via PUT with categoryId and replaces its photo via POST /{id}/image', async () => {
     const fixture = TestBed.createComponent(HostServiceDrawerComponent);
     fixture.componentInstance.service = {
       id: 5,
       name: 'Lifting',
       description: 'Clásico',
-      category: 'Pestañas',
+      categoryId: 2,
+      categoryName: 'Pestañas',
       durationMinutes: 45,
       price: 90,
       imageUrl: '/uploads/services/old.jpg',
@@ -139,7 +148,7 @@ describe('ServiceDrawerComponent', () => {
     const fileInput = fixture.nativeElement.querySelector('input[type="file"]') as HTMLInputElement;
     const newFile = new File(['new-png'], 'lifting.png', { type: 'image/png' });
     attachFile(fileInput, newFile);
-    await fixture.whenStable();
+    await flushAsync();
     fixture.detectChanges();
 
     const form = fixture.nativeElement.querySelector('#service-form') as HTMLFormElement;
@@ -150,19 +159,19 @@ describe('ServiceDrawerComponent', () => {
     expect(putReq.request.body).toEqual({
       name: 'Lifting Keratina',
       description: 'Clásico',
-      category: 'Pestañas',
+      categoryId: 2,
       durationMinutes: 45,
       price: 90,
       imageUrl: '/uploads/services/old.jpg',
       isActive: true,
     });
-    putReq.flush({ id: 5, ...putReq.request.body });
+    putReq.flush({ id: 5, ...putReq.request.body, categoryName: 'Pestañas' });
     await flushAsync();
 
     const imgReq = httpMock.expectOne(apiUrl('/api/v1/services/5/image'));
     expect(imgReq.request.method).toBe('POST');
     expect(((imgReq.request.body as FormData).get('file') as File).name).toBe('lifting.png');
-    imgReq.flush({ id: 5, ...putReq.request.body, imageUrl: '/uploads/services/lifting.png' });
+    imgReq.flush({ id: 5, ...putReq.request.body, categoryName: 'Pestañas', imageUrl: '/uploads/services/lifting.png' });
 
     await flushAsync();
     expect(fixture.componentInstance.savedCount).toBe(1);

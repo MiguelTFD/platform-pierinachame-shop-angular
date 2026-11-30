@@ -25,6 +25,7 @@ import { MyServicesViewComponent } from './views/my-services-view.component';
 import { ProfessionalsViewComponent } from './views/professionals-view.component';
 import { ProfileViewComponent } from './views/profile-view.component';
 import { ReportsViewComponent } from './views/reports-view.component';
+import { ServiceCategoriesViewComponent } from './views/service-categories-view.component';
 import { UsersViewComponent } from './views/users-view.component';
 
 /** Internal studio panel with role-based navigation, API hydration, and live STOMP notifications. */
@@ -34,8 +35,8 @@ import { UsersViewComponent } from './views/users-view.component';
   imports: [
     RouterLink, AvatarComponent,
     DashboardViewComponent, AgendaViewComponent, AppointmentsViewComponent, CashRegisterViewComponent,
-    InventoryViewComponent, ReportsViewComponent, ServicesViewComponent, CategoriesViewComponent,
-    ProfessionalsViewComponent, ClientsViewComponent, UsersViewComponent,
+    InventoryViewComponent, ReportsViewComponent, ServicesViewComponent, ServiceCategoriesViewComponent,
+    CategoriesViewComponent, ProfessionalsViewComponent, ClientsViewComponent, UsersViewComponent,
     MyServicesViewComponent, CommissionsViewComponent, ProfileViewComponent
   ],
   host: { class: 'portal' },
@@ -110,7 +111,7 @@ export class PanelComponent {
 
   private async bootstrapData(): Promise<void> {
     await this.auth.loadMyStaffProfile();
-    const tasks: Promise<unknown>[] = [this.services.loadAll()];
+    const tasks: Promise<unknown>[] = [this.services.loadAll(), this.services.loadCategories()];
 
     if (this.auth.isAdmin()) {
       tasks.push(

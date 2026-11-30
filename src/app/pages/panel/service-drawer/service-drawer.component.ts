@@ -1,18 +1,18 @@
 import { DOCUMENT } from '@angular/common';
 import {
-  Component, DestroyRef, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal, viewChild,
+  Component, DestroyRef, ElementRef, EventEmitter, Input, OnChanges, Output, SimpleChanges, computed, inject, signal, viewChild,
 } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { getApiErrorMessage } from '../../../core/api-error';
 import { IMAGE_ACCEPT_ATTR, readImagePreview, validateImageFile } from '../../../core/media';
-import { ServiceItem, isEntityActive } from '../../../core/models';
+import { ServiceItem, isEntityActive, serviceCategoryLabel } from '../../../core/models';
 import { ServicesService } from '../../../core/services.service';
 import { notBlankValidator } from '../../../core/validators';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
 
 const FOCUS_DELAY_MS = 120;
 
-/** Side drawer for creating or editing a beauty service with multipart image upload. */
+/** Side drawer for creating or editing a beauty service with category dropdown and multipart image upload. */
 @Component({
   standalone: true,
   selector: 'app-service-drawer',
@@ -22,7 +22,7 @@ const FOCUS_DELAY_MS = 120;
 export class ServiceDrawerComponent implements OnChanges {
   @Input() open = false;
   @Input() service: ServiceItem | null = null;
-  @Input() initialCategory = '';
+  @Input() initialCategoryId: number | null = null;
 
   @Output() saved = new EventEmitter<void>();
   @Output() close = new EventEmitter<void>();
@@ -41,9 +41,21 @@ export class ServiceDrawerComponent implements OnChanges {
   protected readonly photoError = signal('');
   protected readonly errorMessage = signal('');
 
+  protected readonly categoryOptions = computed(() => {
+    const active = this.services.activeServiceCategories();
+    const current = this.service;
+    if (current?.categoryId && !active.some((cat) => cat.id === current.categoryId)) {
+      return [
+        ...active,
+        { id: current.categoryId, name: serviceCategoryLabel(current), isActive: false },
+      ];
+    }
+    return active;
+  });
+
   protected readonly form = inject(NonNullableFormBuilder).group({
     name: ['', [Validators.required, notBlankValidator, Validators.maxLength(150)]],
-    category: ['', [Validators.required, notBlankValidator, Validators.maxLength(100)]],
+    categoryId: ['', Validators.required],
     durationMinutes: [60, [Validators.required, Validators.min(5)]],
     price: [0, [Validators.required, Validators.min(0)]],
     description: ['', Validators.maxLength(2000)],
@@ -64,15 +76,25 @@ export class ServiceDrawerComponent implements OnChanges {
     this.hasSelectedFile.set(false);
 
     if (this.open) {
+      if (!this.services.serviceCategories().length) {
+        void this.loadCategoriesAndDefault();
+      }
+
       const current = this.service;
       const existingUrl = current?.imageUrl ?? null;
       const isExternalUrl = !!existingUrl && /^https?:\/\//i.test(existingUrl);
       this.preservedImageUrl = existingUrl;
       this.previewUrl.set(this.services.imageUrlOf(current));
 
+      const defaultCategoryId =
+        current?.categoryId
+        ?? this.initialCategoryId
+        ?? this.services.activeServiceCategories()[0]?.id
+        ?? null;
+
       this.form.reset({
         name: current?.name ?? '',
-        category: current?.category ?? this.initialCategory,
+        categoryId: defaultCategoryId ? String(defaultCategoryId) : '',
         durationMinutes: current?.durationMinutes ?? 60,
         price: current?.price ?? 0,
         description: current?.description ?? '',
@@ -125,6 +147,12 @@ export class ServiceDrawerComponent implements OnChanges {
       return;
     }
     const values = this.form.getRawValue();
+    const categoryId = Number(values.categoryId);
+    if (!categoryId) {
+      this.errorMessage.set('Selecciona una categoría de servicio.');
+      return;
+    }
+
     const externalUrl = values.imageUrl.trim();
     this.errorMessage.set('');
 
@@ -133,7 +161,7 @@ export class ServiceDrawerComponent implements OnChanges {
         const resolvedUrl = externalUrl || this.preservedImageUrl;
         await this.services.update(this.service.id, {
           name: values.name.trim(),
-          category: values.category.trim(),
+          categoryId,
           durationMinutes: Number(values.durationMinutes),
           price: Number(values.price),
           description: values.description.trim(),
@@ -146,7 +174,7 @@ export class ServiceDrawerComponent implements OnChanges {
       } else {
         await this.services.create({
           name: values.name.trim(),
-          category: values.category.trim(),
+          categoryId,
           durationMinutes: Number(values.durationMinutes),
           price: Number(values.price),
           description: values.description.trim(),
@@ -159,6 +187,18 @@ export class ServiceDrawerComponent implements OnChanges {
       this.errorMessage.set(
         getApiErrorMessage(error, this.service ? 'No se pudo actualizar el servicio.' : 'No se pudo crear el servicio.'),
       );
+    }
+  }
+
+  private async loadCategoriesAndDefault(): Promise<void> {
+    try {
+      await this.services.loadCategories();
+      if (!this.form.controls.categoryId.value) {
+        const first = this.services.activeServiceCategories()[0];
+        if (first) this.form.controls.categoryId.setValue(String(first.id));
+      }
+    } catch {
+      // Categories list stays empty; user sees guidance below the select.
     }
   }
 }
