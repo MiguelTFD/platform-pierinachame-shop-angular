@@ -1,14 +1,12 @@
 import { Component, EventEmitter, Input, OnChanges, Output, SimpleChanges, inject, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { getApiErrorMessage } from '../../../core/api-error';
+import { IMAGE_ACCEPT_ATTR, readImagePreview, validateImageFile } from '../../../core/media';
 import { SpecialistProfile, isEntityActive, specialistFullName } from '../../../core/models';
 import { ProfessionalsService } from '../../../core/professionals.service';
 import { PERU_MOBILE_PATTERN, notBlankValidator } from '../../../core/validators';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
 import { DrawerComponent } from '../../../shared/drawer/drawer.component';
-
-const ALLOWED_IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp']);
-const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
 
 /** Create or edit a specialist profile (synced live with Keycloak + multipart avatar upload). */
 @Component({
@@ -25,7 +23,7 @@ const MAX_AVATAR_BYTES = 5 * 1024 * 1024;
           <div>
             <label class="btn-sm btn-ghost foto-btn">
               <i class="fa-solid fa-camera"></i> {{ previewUrl() ? 'Cambiar foto' : 'Subir foto' }}
-              <input type="file" accept="image/jpeg,image/png,image/webp" (change)="selectPhoto($event)" hidden>
+              <input type="file" [accept]="imageAccept" (change)="selectPhoto($event)" hidden>
             </label>
             <p class="mini">JPEG, PNG o WEBP (máx. 5 MB).</p>
             @if (photoError()) { <p class="form-aviso">{{ photoError() }}</p> }
@@ -97,6 +95,7 @@ export class ProfessionalDrawerComponent implements OnChanges {
 
   private readonly professionals = inject(ProfessionalsService);
 
+  protected readonly imageAccept = IMAGE_ACCEPT_ATTR;
   protected readonly previewUrl = signal('');
   protected readonly photoError = signal('');
   protected readonly errorMessage = signal('');
@@ -142,24 +141,19 @@ export class ProfessionalDrawerComponent implements OnChanges {
     });
   }
 
-  protected selectPhoto(event: Event): void {
+  protected async selectPhoto(event: Event): Promise<void> {
     const input = event.target as HTMLInputElement;
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
-    if (!ALLOWED_IMAGE_TYPES.has(file.type)) {
-      this.photoError.set('Solo se permiten imágenes JPEG, PNG o WEBP.');
-      return;
-    }
-    if (file.size > MAX_AVATAR_BYTES) {
-      this.photoError.set('La imagen no puede superar los 5 MB.');
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      this.photoError.set(validationError);
       return;
     }
     this.selectedFile = file;
     this.photoError.set('');
-    const reader = new FileReader();
-    reader.onload = () => this.previewUrl.set(String(reader.result ?? ''));
-    reader.readAsDataURL(file);
+    this.previewUrl.set(await readImagePreview(file));
   }
 
   protected async save(): Promise<void> {

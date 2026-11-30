@@ -2,6 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { Injectable, computed, inject, signal } from '@angular/core';
 import { firstValueFrom } from 'rxjs';
 import { apiUrl, resolveMediaUrl } from './api.config';
+import { buildImageFormData, buildMultipartWithImage } from './media';
 import {
   CreateSpecialistRequest,
   PageResponse,
@@ -60,19 +61,16 @@ export class ProfessionalsService {
   }
 
   async createSpecialist(payload: CreateSpecialistRequest, avatarFile?: File | null): Promise<SpecialistProfile> {
-    let created: SpecialistProfile;
-    if (avatarFile) {
-      const formData = new FormData();
-      formData.append('data', new Blob([JSON.stringify(payload)], { type: 'application/json' }));
-      formData.append('file', avatarFile);
-      created = await firstValueFrom(
-        this.http.post<SpecialistProfile>(apiUrl('/api/v1/profiles/specialists/with-avatar'), formData),
-      );
-    } else {
-      created = await firstValueFrom(
-        this.http.post<SpecialistProfile>(apiUrl('/api/v1/profiles/specialists'), payload),
-      );
-    }
+    const created = avatarFile
+      ? await firstValueFrom(
+          this.http.post<SpecialistProfile>(
+            apiUrl('/api/v1/profiles/specialists/with-avatar'),
+            buildMultipartWithImage(payload, avatarFile),
+          ),
+        )
+      : await firstValueFrom(
+          this.http.post<SpecialistProfile>(apiUrl('/api/v1/profiles/specialists'), payload),
+        );
     this.items.update((list) => [...list, created]);
     return created;
   }
@@ -86,10 +84,11 @@ export class ProfessionalsService {
   }
 
   async uploadSpecialistAvatar(id: string, file: File): Promise<SpecialistProfile> {
-    const formData = new FormData();
-    formData.append('file', file);
     const updated = await firstValueFrom(
-      this.http.post<SpecialistProfile>(apiUrl(`/api/v1/profiles/specialists/${id}/avatar`), formData),
+      this.http.post<SpecialistProfile>(
+        apiUrl(`/api/v1/profiles/specialists/${id}/avatar`),
+        buildImageFormData(file),
+      ),
     );
     this.items.update((list) => list.map((pro) => (pro.id === id ? { ...pro, ...updated } : pro)));
     return updated;
@@ -149,9 +148,9 @@ export class ProfessionalsService {
   }
 
   async uploadOwnAvatar(file: File): Promise<SpecialistProfile> {
-    const formData = new FormData();
-    formData.append('file', file);
-    return firstValueFrom(this.http.post<SpecialistProfile>(apiUrl('/api/v1/profiles/me/avatar'), formData));
+    return firstValueFrom(
+      this.http.post<SpecialistProfile>(apiUrl('/api/v1/profiles/me/avatar'), buildImageFormData(file)),
+    );
   }
 
   getById(id: string): SpecialistProfile | undefined {

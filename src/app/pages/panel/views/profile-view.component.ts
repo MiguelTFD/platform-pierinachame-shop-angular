@@ -2,6 +2,7 @@ import { Component, afterNextRender, computed, inject, signal } from '@angular/c
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { getApiErrorMessage } from '../../../core/api-error';
 import { AuthService } from '../../../core/auth.service';
+import { IMAGE_ACCEPT_ATTR, validateImageFile } from '../../../core/media';
 import { ProfessionalsService } from '../../../core/professionals.service';
 import { notBlankValidator } from '../../../core/validators';
 import { AvatarComponent } from '../../../shared/avatar/avatar.component';
@@ -20,7 +21,7 @@ import { AvatarComponent } from '../../../shared/avatar/avatar.component';
         <p class="mini">{{ auth.session()?.email }}</p>
         <label class="btn-sm btn-ghost foto-btn" style="margin-top:10px;">
           <i class="fa-solid fa-camera"></i> Cambiar mi foto
-          <input type="file" accept="image/jpeg,image/png,image/webp" (change)="uploadAvatar($event)" hidden>
+          <input type="file" [accept]="imageAccept" (change)="uploadAvatar($event)" hidden>
         </label>
         <p class="mini">JPEG, PNG o WEBP (máx. 5 MB).</p>
       </div>
@@ -42,6 +43,7 @@ export class ProfileViewComponent {
   protected readonly auth = inject(AuthService);
   private readonly professionals = inject(ProfessionalsService);
 
+  protected readonly imageAccept = IMAGE_ACCEPT_ATTR;
   protected readonly feedbackMessage = signal('');
   protected readonly isSuccess = signal(false);
   protected readonly saving = signal(false);
@@ -100,6 +102,12 @@ export class ProfileViewComponent {
     const file = input.files?.[0];
     input.value = '';
     if (!file) return;
+    const validationError = validateImageFile(file);
+    if (validationError) {
+      this.isSuccess.set(false);
+      this.feedbackMessage.set(validationError);
+      return;
+    }
     this.feedbackMessage.set('');
     try {
       const updated = await this.professionals.uploadOwnAvatar(file);
