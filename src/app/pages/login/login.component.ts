@@ -25,7 +25,7 @@ export class LoginComponent {
   protected readonly form = this.fb.group({
     email: ['', [Validators.required, Validators.pattern(/^[^\s@]+@[^\s@]+\.[^\s@]+$/)]],
     password: ['', Validators.required],
-    remember: [false],
+    remember: [true],
   });
 
   protected readonly showPassword = signal(false);

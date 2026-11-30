@@ -38,7 +38,7 @@ describe('AppointmentDrawerComponent (slot batch creator)', () => {
       roles: ['ROLE_SPECIALIST', 'ROLE_STAFF'],
       staffRole: 'professional',
       specialistId: 'spec-1',
-    }, false);
+    });
   });
 
   afterEach(() => {

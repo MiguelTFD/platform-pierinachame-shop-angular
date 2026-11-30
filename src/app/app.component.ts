@@ -1,6 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, afterNextRender, inject } from '@angular/core';
 import { RouterOutlet } from '@angular/router';
-
+import { AuthService } from './core/auth.service';
 
 @Component({
   standalone: true,
@@ -8,4 +8,12 @@ import { RouterOutlet } from '@angular/router';
   imports: [RouterOutlet],
   template: `<router-outlet />`
 })
-export class AppComponent {}
+export class AppComponent {
+  private readonly auth = inject(AuthService);
+
+  constructor() {
+    afterNextRender(() => {
+      void this.auth.refreshSessionIfNeeded();
+    });
+  }
+}

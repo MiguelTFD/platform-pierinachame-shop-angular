@@ -105,13 +105,17 @@ export interface KeycloakTokenResponse {
   access_token: string;
   expires_in: number;
   refresh_token?: string;
+  refresh_expires_in?: number;
   token_type: string;
 }
 
 export interface Session {
   kind: UserKind;
   accessToken: string;
+  refreshToken?: string;
+  issuedAt?: number; // epoch ms
   expiresAt: number; // epoch ms
+  refreshExpiresAt?: number; // epoch ms (Keycloak refresh_expires_in)
   email: string;
   name: string;
   roles: string[]; // e.g. ['ROLE_ADMIN', 'ROLE_STAFF'] | ['ROLE_SPECIALIST', 'ROLE_STAFF'] | ['ROLE_CLIENT']
