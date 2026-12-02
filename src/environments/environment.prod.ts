@@ -1,8 +1,8 @@
 export const environment = {
   production: true,
-  apiBaseUrl: 'https://api.pierinachame.com',
-  wsUrl: 'wss://api.pierinachame.com/ws',
-  keycloakUrl: 'https://auth.pierinachame.com',
+  apiBaseUrl: 'https://api.pierinachame.studio',
+  wsUrl: 'wss://api.pierinachame.studio/ws',
+  keycloakUrl: 'https://auth.pierinachame.studio',
   keycloakRealm: 'pierinachame-realm',
   keycloakClientId: 'pierinachame-web',
 };
