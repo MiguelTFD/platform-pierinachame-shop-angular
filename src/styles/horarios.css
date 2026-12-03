@@ -1,7 +1,4 @@
-/* =========================================================
-   Horarios y agenda (panel de la administradora)
-   Tarjetas por especialista + pop-up "Ver horarios"
-   ========================================================= */
+
 .portal {
   --line: #EADFD0;
   --sage: #5E7F5A;
@@ -9,7 +6,7 @@
   --gold-soft: #F5ECD9;
 }
 
-/* ---------- encabezado del día ---------- */
+
 .portal .ha-head {
   display: flex;
   align-items: flex-end;
