@@ -187,6 +187,15 @@ export class AppointmentsService {
     return updated;
   }
 
+  async fetchDayAppointments(date: string, mine = false): Promise<Appointment[]> {
+    const query = new HttpParams().set('date', date).set('pageNumber', '0').set('pageSize', '200');
+    const path = mine ? '/api/v1/appointments/specialist/me' : '/api/v1/appointments';
+    const response = await firstValueFrom(
+      this.http.get<Appointment[] | PageResponse<Appointment>>(apiUrl(path), { params: query }),
+    );
+    return extractList(response).filter((appointment) => appointment.slotDate === date);
+  }
+
   /* ---------- Confirmation & WhatsApp Helpers ---------- */
 
   rememberLast(appointment: Appointment): void {

@@ -19,17 +19,22 @@ export const ROLES: Record<Role, RoleConfig> = {
         title: 'Operación',
         items: [
           { id: 'cash-register', icon: 'fa-wallet', label: 'Pagos y solicitudes' },
-          { id: 'inventory', icon: 'fa-box-open', label: 'Catálogo productos' },
           { id: 'reports', icon: 'fa-chart-simple', label: 'Reportes' },
         ],
       },
       {
-        title: 'Mantenimiento',
+        title: 'Negocio',
         items: [
+          { id: 'inventory', icon: 'fa-box-open', label: 'Catálogo de productos' },
           { id: 'services', icon: 'fa-scissors', label: 'Servicios' },
           { id: 'service-categories', icon: 'fa-layer-group', label: 'Categorías de servicios' },
-          { id: 'categories', icon: 'fa-tags', label: 'Asignaciones de especialistas' },
+          { id: 'categories', icon: 'fa-tags', label: 'Asignar especialistas' },
           { id: 'professionals', icon: 'fa-user-check', label: 'Especialistas' },
+        ],
+      },
+      {
+        title: 'Administrativo',
+        items: [
           { id: 'clients', icon: 'fa-user-group', label: 'Clientas' },
           { id: 'users', icon: 'fa-shield-halved', label: 'Usuarios y roles' },
         ],
