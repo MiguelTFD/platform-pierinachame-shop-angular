@@ -36,18 +36,20 @@ export const ROLES: Record<Rol, ConfigRol> = {
     grupos: [
       { titulo: 'Principal', items: [
         { id: 'dashboard', icono: 'fa-table-columns', texto: 'Dashboard' },
-        { id: 'agenda', icono: 'fa-calendar-days', texto: 'Agenda' },
+        { id: 'agenda', icono: 'fa-calendar-days', texto: 'Horarios y agenda' },
         { id: 'citas', icono: 'fa-clock', texto: 'Citas' }
       ] },
       { titulo: 'Operación', items: [
-        { id: 'caja', icono: 'fa-wallet', texto: 'Caja y pagos' },
-        { id: 'inventario', icono: 'fa-box-open', texto: 'Inventario' },
+        { id: 'caja', icono: 'fa-wallet', texto: 'Pagos y solicitudes' },
         { id: 'reportes', icono: 'fa-chart-simple', texto: 'Reportes' }
       ] },
-      { titulo: 'Mantenimiento', items: [
+      { titulo: 'Negocio', items: [
+        { id: 'inventario', icono: 'fa-box-open', texto: 'Catálogo de productos' },
         { id: 'servicios', icono: 'fa-scissors', texto: 'Servicios' },
-        { id: 'categorias', icono: 'fa-tags', texto: 'Categorías' },
-        { id: 'profesionales', icono: 'fa-user-check', texto: 'Profesionales' },
+        { id: 'categorias', icono: 'fa-layer-group', texto: 'Categorías de servicios' },
+        { id: 'profesionales', icono: 'fa-user-check', texto: 'Especialistas' }
+      ] },
+      { titulo: 'Administrativo', items: [
         { id: 'clientas', icono: 'fa-user-group', texto: 'Clientas' },
         { id: 'usuarios', icono: 'fa-shield-halved', texto: 'Usuarios y roles' }
       ] }
