@@ -91,7 +91,7 @@
               </div>
 
               @if (authTab() === 'register') {
-                <div [formGroup]="registerForm">
+                <div class="campos-2" [formGroup]="registerForm">
                   <div class="field">
                     <label for="firstName">Nombre</label>
                     <input type="text" id="firstName" formControlName="firstName" placeholder="Tu nombre" autocomplete="given-name">
@@ -123,7 +123,7 @@
                   </div>
                 </div>
               } @else {
-                <div [formGroup]="loginForm">
+                <div class="campos-2" [formGroup]="loginForm">
                   <div class="field">
                     <label for="login-email">Correo electrónico</label>
                     <input type="email" id="login-email" formControlName="email" placeholder="tucorreo@ejemplo.com" autocomplete="email">
@@ -178,44 +178,44 @@
                 </button>
               }
             </div>
-          </div>
-        </div>
 
-        <div class="form-horario">
-          <p class="paso"><b>3</b> Elige tu horario en vivo</p>
-          <div class="cine">
-            <div class="pantalla" aria-hidden="true">Horarios del {{ dayName(selectedDay()) }} {{ dayNumber(selectedDay()) }}</div>
+            <div class="form-horario">
+              <p class="paso"><b>3</b> Elige tu horario en vivo</p>
+              <div class="cine">
+                <div class="pantalla" aria-hidden="true">Horarios del {{ dayName(selectedDay()) }} {{ dayNumber(selectedDay()) }}</div>
 
-            @if (loadingSlots()) {
-              <p class="sin-horarios">Cargando horarios disponibles…</p>
-            } @else {
-              @for (period of timePeriods(); track period.label) {
-                @if (period.slots.length) {
-                  <div class="franja">
-                    <span class="franja-nombre">{{ period.label }}</span>
-                    <div class="asientos">
-                      @for (slot of period.slots; track slot.id) {
-                        <button type="button" class="asiento"
-                                [class.ocupado]="slot.status !== 'AVAILABLE'" [class.on]="selectedSlotId() === slot.id"
-                                [disabled]="slot.status !== 'AVAILABLE'" [attr.aria-pressed]="selectedSlotId() === slot.id"
-                                [attr.title]="slot.specialistName"
-                                [attr.aria-label]="timeCompact(slot.startTime) + ' con ' + slot.specialistName + (slot.status === 'AVAILABLE' ? '' : ' (no disponible)')"
-                                (click)="selectSlot(slot)">{{ timeCompact(slot.startTime) }}</button>
-                      }
-                    </div>
-                  </div>
+                @if (loadingSlots()) {
+                  <p class="sin-horarios">Cargando horarios disponibles…</p>
+                } @else {
+                  @for (period of timePeriods(); track period.label) {
+                    @if (period.slots.length) {
+                      <div class="franja">
+                        <span class="franja-nombre">{{ period.label }}</span>
+                        <div class="asientos">
+                          @for (slot of period.slots; track slot.id) {
+                            <button type="button" class="asiento"
+                                    [class.ocupado]="slot.status !== 'AVAILABLE'" [class.on]="selectedSlotId() === slot.id"
+                                    [disabled]="slot.status !== 'AVAILABLE'" [attr.aria-pressed]="selectedSlotId() === slot.id"
+                                    [attr.title]="slot.specialistName"
+                                    [attr.aria-label]="timeCompact(slot.startTime) + ' con ' + slot.specialistName + (slot.status === 'AVAILABLE' ? '' : ' (no disponible)')"
+                                    (click)="selectSlot(slot)">{{ timeCompact(slot.startTime) }}</button>
+                          }
+                        </div>
+                      </div>
+                    }
+                  }
+
+                  @if (!hasAvailableSlots()) {
+                    <p class="sin-horarios">No quedan horarios libres este día. Prueba con otro día.</p>
+                  }
                 }
-              }
 
-              @if (!hasAvailableSlots()) {
-                <p class="sin-horarios">No quedan horarios libres este día. Prueba con otro día.</p>
-              }
-            }
-
-            <div class="leyenda" aria-hidden="true">
-              <span><i class="l-libre"></i>Disponible</span>
-              <span><i class="l-ocupado"></i>Ocupado / bloqueado</span>
-              <span><i class="l-on"></i>Tu elección</span>
+                <div class="leyenda" aria-hidden="true">
+                  <span><i class="l-libre"></i>Disponible</span>
+                  <span><i class="l-ocupado"></i>Ocupado / bloqueado</span>
+                  <span><i class="l-on"></i>Tu elección</span>
+                </div>
+              </div>
             </div>
           </div>
         </div>

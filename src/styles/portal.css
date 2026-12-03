@@ -208,9 +208,10 @@ background: linear-gradient(180deg, rgba(240, 207, 203, 0) 20%, rgba(240, 207, 2
   color: var(--muted);
   font-size: 15.5px;
 }
-.portal .auth-tipo {
-  margin-top: 24px;
+.portal .filtro-chips.auth-tipo {
+  margin: 24px 0 0;
 }
+
 .portal form#login-form {
   margin-top: 28px;
   display: grid;

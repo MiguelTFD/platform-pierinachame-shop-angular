@@ -12,8 +12,8 @@
 .booking-top .booking-map { margin-top: 0; }
 .form-cols {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
-  gap: 32px;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 40px;
   align-items: start;
 }
 .form-col > .paso:first-child { margin-top: 18px; }
@@ -198,3 +198,17 @@
 .form-card > .btn { display: flex; justify-content: center; width: 100%; }
 .form-card > small { display: block; text-align: center; }
 .form-card > .resumen-cita { text-align: center; }
+.form-col .form-horario {
+  max-width: none;
+  margin: 0;
+}
+.form-col .form-horario .paso { justify-content: flex-start; }
+
+@media (min-width: 901px) {
+  .campos-2 {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    column-gap: 14px;
+  }
+  .campos-2 .field:last-child { grid-column: 1 / -1; }
+}
