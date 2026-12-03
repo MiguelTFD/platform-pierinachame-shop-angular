@@ -29,7 +29,7 @@
         {{ loginMode() === 'staff' ? 'Ingresa para acceder al panel de tu estudio.' : 'Ingresa a tu cuenta de clienta para reservar y ver tus citas.' }}
       </p>
 
-      <div class="filtro-chips" role="tablist" aria-label="Tipo de cuenta" style="margin-bottom: 18px;">
+      <div class="filtro-chips auth-tipo" role="tablist" aria-label="Tipo de cuenta">
         <button type="button" class="chip-filtro" role="tab" [class.on]="loginMode() === 'staff'"
                 [attr.aria-selected]="loginMode() === 'staff'" (click)="setMode('staff')">
           Equipo del estudio
