@@ -6,7 +6,7 @@ export const WHATSAPP_NUMBER = '51929247255';
 export const WHATSAPP_DISPLAY = '+51 929 247 255';
 export const STUDIO_EMAIL = 'pierinachamestudio@gmail.com';
 export const STUDIO_ADDRESS = 'Av. Francisco Irazola, Satipo, Junín';
-export const STUDIO_HOURS = 'Lunes a sábado · 09:00 a.m. – 9:00 p.m.';
+export const STUDIO_HOURS = 'Lunes a domingo · 09:00 a.m. – 9:00 p.m.';
 export const MAPS_URL =
   'https://www.google.com/maps/place/Avenida+Francisco+Irazola,+Satipo+12261/@-11.255,-74.6374,17z/data=!4m6!3m5!1s0x910bc0ff3a050727:0xcbb669b6b28625e3!8m2!3d-11.2534415!4d-74.6348182!16s%2Fg%2F11rxrjr8p8?hl=es&entry=ttu';
 
@@ -134,7 +134,7 @@ export const FAQ_GROUPS: FaqGroup[] = [
     title: 'Visita',
     questions: [
       { question: '¿Dónde queda el salón?', answer: 'Av. Francisco Irazola, Satipo, Junín.' },
-      { question: '¿Cuál es el horario de atención?', answer: 'Atendemos de lunes a sábado, de 9:00 a.m. a 9:00 p.m.' },
+      { question: '¿Cuál es el horario de atención?', answer: 'Atendemos de lunes a domingo, de 9:00 a.m. a 9:00 p.m.' },
     ],
   },
   {

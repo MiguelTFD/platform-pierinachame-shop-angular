@@ -9,7 +9,7 @@ const LONG_MONTHS = [
 export const OPENING_TIME = '09:00';
 export const CLOSING_TIME = '21:00';
 export const SLOT_STEP_MINUTES = 30;
-const CLOSED_WEEKDAYS = [0];
+const CLOSED_WEEKDAYS: number[] = [];
 
 export function toMinutes(time: string): number {
   const [hours, mins] = time.split(':').map(Number);

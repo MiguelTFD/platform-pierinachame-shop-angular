@@ -42,8 +42,8 @@ describe('dates', () => {
     expect(addDays('2026-01-01', -1)).toBe('2025-12-31');
   });
 
-  it('marks Sunday as closed and Monday through Saturday as open', () => {
-    expect(isOpenDay('2026-05-03')).toBeFalse();
+  it('marks every day of the week as open', () => {
+    expect(isOpenDay('2026-05-03')).toBeTrue();
     expect(isOpenDay('2026-05-04')).toBeTrue();
     expect(isOpenDay('2026-05-09')).toBeTrue();
   });
@@ -74,7 +74,7 @@ describe('dates', () => {
     expect(startOfWeek('2026-05-10')).toBe('2026-05-04');
   });
 
-  it('returns exactly N open days excluding Sundays', () => {
+  it('returns exactly N consecutive open days', () => {
     const days = nextOpenDays(10);
     expect(days.length).toBe(10);
     expect(days.every((day) => isOpenDay(day))).toBeTrue();
