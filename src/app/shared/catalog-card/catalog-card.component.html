@@ -1,0 +1,22 @@
+<button type="button" class="card" [class.on]="selected" [attr.aria-pressed]="selected" (click)="pick.emit()">
+  <span class="poster">
+    @if (imageUrl) {
+      <img [src]="imageUrl" [alt]="name" loading="lazy">
+    } @else {
+      <span class="poster__empty">{{ initials }}</span>
+    }
+    @if (selected) {
+      <span class="poster__check"><i class="fa-solid fa-check" aria-hidden="true"></i></span>
+    }
+  </span>
+  <span class="body">
+    @if (eyebrow) { <small>{{ eyebrow }}</small> }
+    <b>{{ name }}</b>
+    @if (duration !== null || price !== null) {
+      <span class="meta">
+        @if (duration !== null) { <span><i class="fa-regular fa-clock" aria-hidden="true"></i> {{ duration }} min</span> }
+        @if (price !== null) { <strong>{{ formatCurrency(price) }}</strong> }
+      </span>
+    }
+  </span>
+</button>

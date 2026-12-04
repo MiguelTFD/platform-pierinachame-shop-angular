@@ -29,208 +29,317 @@
         </div>
       </div>
 
-      <form class="form-card" (ngSubmit)="submit()">
-        <div class="form-cols">
-          <div class="form-col">
-            <p class="paso"><b>1</b> Tus datos</p>
+      <form class="form-card cf" id="reservar-pasos" (submit)="onFormSubmit($event)" novalidate>
+        <ol class="cf-steps" aria-label="Pasos de la reserva">
+          @for (item of steps; track item.id) {
+            <li>
+              <button type="button" class="cf-step"
+                      [class.is-on]="step() === item.id" [class.is-done]="step() > item.id"
+                      [disabled]="!reachable(item.id)" [attr.aria-current]="step() === item.id ? 'step' : null"
+                      (click)="goTo(item.id)">
+                <b>@if (step() > item.id) { <i class="fa-solid fa-check" aria-hidden="true"></i> } @else { {{ item.id }} }</b>
+                <span>{{ item.label }}</span>
+              </button>
+            </li>
+          }
+        </ol>
 
-            @if (auth.isClient()) {
-              <div class="field">
-                <p>Sesión iniciada como <b>{{ auth.displayName() }}</b> ({{ auth.session()?.email }}).</p>
-                <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
-                  <button type="button" class="btn small" (click)="showMyAppointments.set(!showMyAppointments())">
-                    {{ showMyAppointments() ? 'Ocultar mis citas' : 'Ver mis citas (' + myAppointments().length + ')' }}
-                  </button>
-                  <button type="button" class="btn ghost small" (click)="toggleEditProfile()">
-                    {{ showEditProfile() ? 'Cerrar perfil' : 'Editar mis datos' }}
-                  </button>
-                  <button type="button" class="btn ghost small" (click)="logoutClient()">Cambiar cuenta</button>
+        <div class="cf-layout">
+          <div class="cf-main">
+            @switch (step()) {
+              @case (1) {
+                <div class="cf-head">
+                  <h3>¿Qué servicio quieres?</h3>
+                  <p>Elige tu servicio como eliges tu película. El precio final se confirma en la evaluación.</p>
                 </div>
-                @if (profileMessage()) { <small style="display:block; margin-top:6px;">{{ profileMessage() }}</small> }
-              </div>
 
-              @if (showEditProfile()) {
-                <div [formGroup]="profileForm" style="padding:12px; border:1px solid #eadad2; border-radius:10px; margin-bottom:12px;">
-                  <div class="field"><label for="cp-first">Nombre</label><input id="cp-first" formControlName="firstName"></div>
-                  <div class="field"><label for="cp-last">Apellido</label><input id="cp-last" formControlName="lastName"></div>
-                  <div class="field"><label for="cp-addr">Dirección</label><input id="cp-addr" formControlName="address"></div>
-                  <div class="field"><label for="cp-phone">Celular</label><input id="cp-phone" formControlName="phoneNumber" maxlength="9"></div>
-                  <div class="field"><label for="cp-docT">Tipo doc.</label><input id="cp-docT" formControlName="documentType" maxlength="10"></div>
-                  <div class="field"><label for="cp-docN">Nro. doc.</label><input id="cp-docN" formControlName="documentNumber" maxlength="20"></div>
-                  <button type="button" class="btn small primary" (click)="saveClientProfile()">Guardar mis datos</button>
-                </div>
-              }
+                @if (categories().length > 2) {
+                  <div class="cf-chips" role="tablist" aria-label="Categorías">
+                    @for (category of categories(); track category) {
+                      <button type="button" role="tab" class="cf-chip" [class.on]="categoryFilter() === category"
+                              [attr.aria-selected]="categoryFilter() === category" (click)="categoryFilter.set(category)">{{ category }}</button>
+                    }
+                  </div>
+                }
 
-              @if (showMyAppointments()) {
-                <div class="field">
-                  @for (item of myAppointments(); track item.id) {
-                    <div style="padding:10px; border:1px solid #eadad2; border-radius:10px; margin-bottom:8px;">
-                      <b>{{ item.serviceName }}</b> · {{ shortDate(item.slotDate) }} · {{ formatTimeAMPM(normalizeTime(item.startTime)) }}
-                      <br>
-                      <small>{{ item.specialistName }} · {{ statusLabel(item.status) }} · {{ paymentLabel(item.paymentStatus) }}</small>
-                      @if (item.status === 'PENDING' || item.status === 'CONFIRMED') {
-                        <div style="margin-top:6px;">
-                          <button type="button" class="btn ghost small" (click)="cancelMyAppointment(item)">Cancelar cita</button>
-                        </div>
+                <div class="cf-services">
+                  @for (service of visibleServices(); track service.id) {
+                    <app-catalog-card
+                      [name]="service.name"
+                      [eyebrow]="service.categoryName || service.category || 'Servicio'"
+                      [imageUrl]="servicesService.imageUrlOf(service)"
+                      [duration]="service.durationMinutes"
+                      [price]="service.price"
+                      [selected]="selectedServiceId() === service.id"
+                      (pick)="chooseService(service.id)" />
+                  } @empty {
+                    <div class="cf-empty">
+                      @if (bookingError()) {
+                        <p>{{ bookingError() }}</p>
+                        <button type="button" class="btn ghost small" (click)="retryServices()">Reintentar</button>
+                      } @else {
+                        <p>Cargando servicios…</p>
                       }
                     </div>
-                  } @empty {
-                    <small>Aún no tienes solicitudes registradas.</small>
                   }
                 </div>
               }
 
-              <div class="field">
-                <label for="booking-notes">Notas para tu especialista (opcional)</label>
-                <input type="text" id="booking-notes" [formControl]="notesControl" placeholder="Ej. Sin acetona, por favor" maxlength="200">
-              </div>
-            } @else {
-              <div class="mode" style="margin-bottom:14px;">
-                <button type="button" [class.on]="authTab() === 'register'" (click)="authTab.set('register')">Soy nueva</button>
-                <button type="button" [class.on]="authTab() === 'login'" (click)="authTab.set('login')">Ya tengo cuenta</button>
-              </div>
+              @case (2) {
+                <div class="cf-head">
+                  <h3>¿Qué día vienes?</h3>
+                  <p>Atendemos {{ hours }}.</p>
+                </div>
 
-              @if (authTab() === 'register') {
-                <div class="campos-2" [formGroup]="registerForm">
-                  <div class="field">
-                    <label for="firstName">Nombre</label>
-                    <input type="text" id="firstName" formControlName="firstName" placeholder="Tu nombre" autocomplete="given-name">
-                  </div>
-                  <div class="field">
-                    <label for="lastName">Apellido</label>
-                    <input type="text" id="lastName" formControlName="lastName" placeholder="Tu apellido" autocomplete="family-name">
-                  </div>
-                  <div class="field">
-                    <label for="address">Dirección</label>
-                    <input type="text" id="address" formControlName="address" placeholder="Av. / Jr., distrito" autocomplete="street-address">
-                  </div>
-                  <div class="field">
-                    <label for="phoneNumber">WhatsApp / celular</label>
-                    <input type="tel" id="phoneNumber" formControlName="phoneNumber" placeholder="9XX XXX XXX"
-                           maxlength="9" inputmode="numeric" autocomplete="tel" (input)="sanitizePhone($event)">
-                  </div>
-                  <div class="field">
-                    <label for="reg-email">Correo electrónico</label>
-                    <input type="email" id="reg-email" formControlName="email" placeholder="tucorreo@ejemplo.com" autocomplete="email">
-                  </div>
-                  <div class="field">
-                    <label for="reg-password">Contraseña (mín. 8 caracteres)</label>
-                    <input type="password" id="reg-password" formControlName="password" placeholder="Crea una contraseña" autocomplete="new-password">
-                  </div>
-                  <div class="field">
-                    <label for="reg-notes">Notas (opcional)</label>
-                    <input type="text" id="reg-notes" formControlName="notes" placeholder="Ej. Sin acetona, por favor" maxlength="200">
+                <div class="dias" role="radiogroup" aria-label="Día">
+                  @for (day of days; track day) {
+                    <button type="button" class="dia" role="radio" [attr.aria-checked]="selectedDay() === day"
+                            [class.on]="selectedDay() === day" (click)="selectDay(day)">
+                      <small>{{ dayName(day) }}</small>
+                      <b>{{ dayNumber(day) }}</b>
+                      <small>{{ monthName(day) }}</small>
+                    </button>
+                  }
+                </div>
+
+                <p class="cf-note" aria-live="polite">
+                  @if (loadingSlots()) {
+                    Buscando horarios…
+                  } @else if (availableCount()) {
+                    <i class="fa-regular fa-calendar-check" aria-hidden="true"></i>
+                    {{ availableCount() }} {{ availableCount() === 1 ? 'horario libre' : 'horarios libres' }}
+                    con {{ specialistCount() }} {{ specialistCount() === 1 ? 'especialista' : 'especialistas' }}.
+                  } @else {
+                    <i class="fa-regular fa-calendar-xmark" aria-hidden="true"></i>
+                    No quedan horarios libres este día. Prueba con otro.
+                  }
+                </p>
+              }
+
+              @case (3) {
+                <div class="cf-head">
+                  <h3>Elige tu horario</h3>
+                  <p>Cada fila es una especialista y cada butaca un horario. Se actualiza en vivo.</p>
+                </div>
+
+                <div class="cine">
+                  <div class="pantalla" aria-hidden="true">{{ dayName(selectedDay()) }} {{ dayNumber(selectedDay()) }} · {{ selectedService()?.name }}</div>
+
+                  @if (loadingSlots()) {
+                    <p class="sin-horarios">Cargando horarios disponibles…</p>
+                  } @else if (seatRows().length) {
+                    <div class="sala">
+                      <div class="sala__grid" [style.--cols]="seatTimes().length">
+                        <span class="sala__corner"></span>
+                        @for (time of seatTimes(); track time) {
+                          <span class="sala__time">{{ timeCompact(time) }}<small>{{ time < '12:00' ? 'a. m.' : 'p. m.' }}</small></span>
+                        }
+                        @for (row of seatRows(); track row.specialistId) {
+                          <span class="sala__row" [attr.title]="row.name">
+                            <b>{{ row.letter }}</b>{{ firstName(row.name) }}
+                          </span>
+                          @for (slot of row.seats; track $index) {
+                            @if (slot) {
+                              <button type="button" class="asiento"
+                                      [class.ocupado]="slot.status !== 'AVAILABLE'" [class.on]="selectedSlotId() === slot.id"
+                                      [disabled]="slot.status !== 'AVAILABLE'" [attr.aria-pressed]="selectedSlotId() === slot.id"
+                                      [attr.aria-label]="timeCompact(slot.startTime) + ' con ' + row.name + (slot.status === 'AVAILABLE' ? '' : ' (no disponible)')"
+                                      (click)="selectSlot(slot)">{{ row.letter }}{{ $index + 1 }}</button>
+                            } @else {
+                              <span class="asiento-vacio" aria-hidden="true"></span>
+                            }
+                          }
+                        }
+                      </div>
+                    </div>
+                  } @else {
+                    <p class="sin-horarios">No hay horarios publicados este día. <button type="button" class="link-btn" (click)="goTo(2)">Elegir otro día</button></p>
+                  }
+
+                  <div class="leyenda" aria-hidden="true">
+                    <span><i class="l-libre"></i>Disponible</span>
+                    <span><i class="l-ocupado"></i>Ocupado</span>
+                    <span><i class="l-on"></i>Tu elección</span>
                   </div>
                 </div>
-              } @else {
-                <div class="campos-2" [formGroup]="loginForm">
-                  <div class="field">
-                    <label for="login-email">Correo electrónico</label>
-                    <input type="email" id="login-email" formControlName="email" placeholder="tucorreo@ejemplo.com" autocomplete="email">
-                  </div>
-                  <div class="field">
-                    <label for="login-password">Contraseña</label>
-                    <input type="password" id="login-password" formControlName="password" placeholder="Tu contraseña" autocomplete="current-password">
-                  </div>
-                  <div class="field">
-                    <label for="login-notes">Notas (opcional)</label>
-                    <input type="text" id="login-notes" formControlName="notes" placeholder="Ej. Sin acetona, por favor" maxlength="200">
-                  </div>
+              }
+
+              @case (4) {
+                <div class="cf-head">
+                  <h3>Tus datos</h3>
+                  <p>Así recepción te escribe por WhatsApp para confirmar.</p>
                 </div>
+                @if (auth.isClient()) {
+                  <div class="field">
+                    <p>Sesión iniciada como <b>{{ auth.displayName() }}</b> ({{ auth.session()?.email }}).</p>
+                    <div style="display:flex; gap:10px; flex-wrap:wrap; margin-top:8px;">
+                      <button type="button" class="btn small" (click)="showMyAppointments.set(!showMyAppointments())">
+                        {{ showMyAppointments() ? 'Ocultar mis citas' : 'Ver mis citas (' + myAppointments().length + ')' }}
+                      </button>
+                      <button type="button" class="btn ghost small" (click)="toggleEditProfile()">
+                        {{ showEditProfile() ? 'Cerrar perfil' : 'Editar mis datos' }}
+                      </button>
+                      <button type="button" class="btn ghost small" (click)="logoutClient()">Cambiar cuenta</button>
+                    </div>
+                    @if (profileMessage()) { <small style="display:block; margin-top:6px;">{{ profileMessage() }}</small> }
+                  </div>
+
+                  @if (showEditProfile()) {
+                    <div [formGroup]="profileForm" style="padding:12px; border:1px solid #eadad2; border-radius:10px; margin-bottom:12px;">
+                      <div class="field"><label for="cp-first">Nombre</label><input id="cp-first" formControlName="firstName"></div>
+                      <div class="field"><label for="cp-last">Apellido</label><input id="cp-last" formControlName="lastName"></div>
+                      <div class="field"><label for="cp-addr">Dirección</label><input id="cp-addr" formControlName="address"></div>
+                      <div class="field"><label for="cp-phone">Celular</label><input id="cp-phone" formControlName="phoneNumber" maxlength="9"></div>
+                      <div class="field"><label for="cp-docT">Tipo doc.</label><input id="cp-docT" formControlName="documentType" maxlength="10"></div>
+                      <div class="field"><label for="cp-docN">Nro. doc.</label><input id="cp-docN" formControlName="documentNumber" maxlength="20"></div>
+                      <button type="button" class="btn small primary" (click)="saveClientProfile()">Guardar mis datos</button>
+                    </div>
+                  }
+
+                  @if (showMyAppointments()) {
+                    <div class="field">
+                      @for (item of myAppointments(); track item.id) {
+                        <div style="padding:10px; border:1px solid #eadad2; border-radius:10px; margin-bottom:8px;">
+                          <b>{{ item.serviceName }}</b> · {{ shortDate(item.slotDate) }} · {{ formatTimeAMPM(normalizeTime(item.startTime)) }}
+                          <br>
+                          <small>{{ item.specialistName }} · {{ statusLabel(item.status) }} · {{ paymentLabel(item.paymentStatus) }}</small>
+                          @if (item.status === 'PENDING' || item.status === 'CONFIRMED') {
+                            <div style="margin-top:6px;">
+                              <button type="button" class="btn ghost small" (click)="cancelMyAppointment(item)">Cancelar cita</button>
+                            </div>
+                          }
+                        </div>
+                      } @empty {
+                        <small>Aún no tienes solicitudes registradas.</small>
+                      }
+                    </div>
+                  }
+
+                  <div class="field">
+                    <label for="booking-notes">Notas para tu especialista (opcional)</label>
+                    <input type="text" id="booking-notes" [formControl]="notesControl" placeholder="Ej. Sin acetona, por favor" maxlength="200">
+                  </div>
+                } @else {
+                  <div class="mode" style="margin-bottom:14px;">
+                    <button type="button" [class.on]="authTab() === 'register'" (click)="authTab.set('register')">Soy nueva</button>
+                    <button type="button" [class.on]="authTab() === 'login'" (click)="authTab.set('login')">Ya tengo cuenta</button>
+                  </div>
+
+                  @if (authTab() === 'register') {
+                    <div class="campos-2" [formGroup]="registerForm">
+                      <div class="field">
+                        <label for="firstName">Nombre</label>
+                        <input type="text" id="firstName" formControlName="firstName" placeholder="Tu nombre" autocomplete="given-name">
+                      </div>
+                      <div class="field">
+                        <label for="lastName">Apellido</label>
+                        <input type="text" id="lastName" formControlName="lastName" placeholder="Tu apellido" autocomplete="family-name">
+                      </div>
+                      <div class="field">
+                        <label for="address">Dirección</label>
+                        <input type="text" id="address" formControlName="address" placeholder="Av. / Jr., distrito" autocomplete="street-address">
+                      </div>
+                      <div class="field">
+                        <label for="phoneNumber">WhatsApp / celular</label>
+                        <input type="tel" id="phoneNumber" formControlName="phoneNumber" placeholder="9XX XXX XXX"
+                               maxlength="9" inputmode="numeric" autocomplete="tel" (input)="sanitizePhone($event)">
+                      </div>
+                      <div class="field">
+                        <label for="reg-email">Correo electrónico</label>
+                        <input type="email" id="reg-email" formControlName="email" placeholder="tucorreo@ejemplo.com" autocomplete="email">
+                      </div>
+                      <div class="field">
+                        <label for="reg-password">Contraseña (mín. 8 caracteres)</label>
+                        <input type="password" id="reg-password" formControlName="password" placeholder="Crea una contraseña" autocomplete="new-password">
+                      </div>
+                      <div class="field">
+                        <label for="reg-notes">Notas (opcional)</label>
+                        <input type="text" id="reg-notes" formControlName="notes" placeholder="Ej. Sin acetona, por favor" maxlength="200">
+                      </div>
+                    </div>
+                  } @else {
+                    <div class="campos-2" [formGroup]="loginForm">
+                      <div class="field">
+                        <label for="login-email">Correo electrónico</label>
+                        <input type="email" id="login-email" formControlName="email" placeholder="tucorreo@ejemplo.com" autocomplete="email">
+                      </div>
+                      <div class="field">
+                        <label for="login-password">Contraseña</label>
+                        <input type="password" id="login-password" formControlName="password" placeholder="Tu contraseña" autocomplete="current-password">
+                      </div>
+                      <div class="field">
+                        <label for="login-notes">Notas (opcional)</label>
+                        <input type="text" id="login-notes" formControlName="notes" placeholder="Ej. Sin acetona, por favor" maxlength="200">
+                      </div>
+                    </div>
+                  }
+                }
+              }
+
+              @case (5) {
+                <div class="cf-head">
+                  <h3>Revisa y confirma</h3>
+                  <p>Así quedará tu reserva. Recepción valida tu pago y te confirma por WhatsApp.</p>
+                </div>
+
+                @if (selectedService(); as svc) {
+                  <div class="cf-review">
+                    <div class="cf-review__row"><span>Servicio</span><b>{{ svc.name }}</b></div>
+                    <div class="cf-review__row"><span>Fecha</span><b>{{ longDate(selectedDay()) }}</b></div>
+                    @if (selectedSlot(); as slot) {
+                      <div class="cf-review__row"><span>Horario</span><b>{{ timeRange(slot) }}</b></div>
+                      <div class="cf-review__row"><span>Especialista</span><b>{{ slot.specialistName }}</b></div>
+                    }
+                    <div class="cf-review__row"><span>A nombre de</span><b>{{ auth.isClient() ? auth.displayName() : (authTab() === 'register' ? registerForm.controls.firstName.value + ' ' + registerForm.controls.lastName.value : loginForm.controls.email.value) }}</b></div>
+                    <div class="cf-review__row cf-review__total"><span>Total referencial</span><b>{{ formatCurrency(svc.price) }}</b></div>
+                  </div>
+                }
               }
             }
 
-            <div class="field">
-              <label for="service">Servicio de interés</label>
-              <select id="service" (change)="selectService($event)">
-                @for (group of serviceGroups(); track group.category) {
-                  <optgroup [label]="group.category">
-                    @for (service of group.services; track service.id) {
-                      <option [value]="service.id" [selected]="selectedServiceId() === service.id">
-                        {{ service.name }} · {{ service.durationMinutes }} min · {{ formatCurrency(service.price) }}
-                      </option>
-                    }
-                  </optgroup>
-                }
-              </select>
-              @if (selectedService(); as svc) {
-                @let svcPhoto = servicesService.imageUrlOf(svc);
-                @if (svcPhoto) {
-                  <div style="display:flex; align-items:center; gap:12px; margin-top:10px; padding:8px; border:1px solid #eadad2; border-radius:12px;">
-                    <img [src]="svcPhoto" [alt]="svc.name" loading="lazy"
-                         style="width:56px; height:56px; border-radius:10px; object-fit:cover; flex:none;">
-                    <small>{{ svc.name }} · {{ svc.durationMinutes }} min · {{ formatCurrency(svc.price) }}{{ svc.description ? ' — ' + svc.description : '' }}</small>
-                  </div>
-                }
-              }
-            </div>
+            @if (bookingError() && step() !== 1) { <small class="field-err">{{ bookingError() }}</small> }
+            @if (bookingError() && step() === 1 && visibleServices().length) { <small class="field-err">{{ bookingError() }}</small> }
           </div>
 
-          <div class="form-col">
-            <p class="paso"><b>2</b> Elige el día</p>
-            <div class="dias" role="radiogroup" aria-label="Día">
-              @for (day of days; track day) {
-                <button type="button" class="dia" role="radio" [attr.aria-checked]="selectedDay() === day"
-                        [class.on]="selectedDay() === day" (click)="selectDay(day)">
-                  <small>{{ dayName(day) }}</small>
-                  <b>{{ dayNumber(day) }}</b>
-                  <small>{{ monthName(day) }}</small>
-                </button>
-              }
-            </div>
-
-            <div class="form-horario">
-              <p class="paso"><b>3</b> Elige tu horario en vivo</p>
-              <div class="cine">
-                <div class="pantalla" aria-hidden="true">Horarios del {{ dayName(selectedDay()) }} {{ dayNumber(selectedDay()) }}</div>
-
-                @if (loadingSlots()) {
-                  <p class="sin-horarios">Cargando horarios disponibles…</p>
-                } @else {
-                  @for (period of timePeriods(); track period.label) {
-                    @if (period.slots.length) {
-                      <div class="franja">
-                        <span class="franja-nombre">{{ period.label }}</span>
-                        <div class="asientos">
-                          @for (slot of period.slots; track slot.id) {
-                            <button type="button" class="asiento"
-                                    [class.ocupado]="slot.status !== 'AVAILABLE'" [class.on]="selectedSlotId() === slot.id"
-                                    [disabled]="slot.status !== 'AVAILABLE'" [attr.aria-pressed]="selectedSlotId() === slot.id"
-                                    [attr.title]="slot.specialistName"
-                                    [attr.aria-label]="timeCompact(slot.startTime) + ' con ' + slot.specialistName + (slot.status === 'AVAILABLE' ? '' : ' (no disponible)')"
-                                    (click)="selectSlot(slot)">{{ timeCompact(slot.startTime) }}</button>
-                          }
-                        </div>
-                      </div>
-                    }
-                  }
-
-                  @if (!hasAvailableSlots()) {
-                    <p class="sin-horarios">No quedan horarios libres este día. Prueba con otro día.</p>
-                  }
-                }
-
-                <div class="leyenda" aria-hidden="true">
-                  <span><i class="l-libre"></i>Disponible</span>
-                  <span><i class="l-ocupado"></i>Ocupado / bloqueado</span>
-                  <span><i class="l-on"></i>Tu elección</span>
+          <aside class="cf-ticket" aria-label="Resumen de tu reserva">
+            <div class="cf-ticket__card">
+              @let svcPhoto = servicesService.imageUrlOf(selectedService());
+              <div class="cf-ticket__top">
+                <span class="cf-ticket__poster">
+                  @if (svcPhoto) { <img [src]="svcPhoto" alt=""> } @else { <i class="fa-solid fa-spa" aria-hidden="true"></i> }
+                </span>
+                <div>
+                  <small>Tu reserva</small>
+                  <b>{{ selectedService()?.name || 'Elige un servicio' }}</b>
+                  @if (selectedService(); as svc) { <span>{{ svc.durationMinutes }} min</span> }
                 </div>
               </div>
+              <dl class="cf-ticket__list">
+                <div><dt>Fecha</dt><dd>{{ step() > 1 ? shortDate(selectedDay()) : '—' }}</dd></div>
+                <div><dt>Horario</dt><dd>{{ selectedSlot() ? formatTimeAMPM(normalizeTime(selectedSlot()!.startTime)) : '—' }}</dd></div>
+                <div><dt>Especialista</dt><dd>{{ selectedSlot()?.specialistName || '—' }}</dd></div>
+              </dl>
+              <div class="cf-ticket__total">
+                <span>Total</span>
+                <b>{{ selectedService() ? formatCurrency(selectedService()!.price) : 'S/ 0.00' }}</b>
+              </div>
+              <div class="cf-ticket__actions">
+                <button class="btn primary" type="submit" [disabled]="submitting() || !canContinue()">
+                  @if (step() === 5) {
+                    {{ submitting() ? 'Enviando solicitud…' : 'Solicitar cita' }}
+                  } @else {
+                    Continuar
+                  }
+                  <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+                </button>
+                @if (step() > 1) {
+                  <button class="btn ghost" type="button" (click)="back()">Volver</button>
+                }
+              </div>
+              <small class="cf-ticket__hint">El horario se reserva al confirmar. Pagas y recepción valida por WhatsApp.</small>
             </div>
-          </div>
+          </aside>
         </div>
-
-        @if (summary()) {
-          <p class="resumen-cita"><i class="fa-regular fa-calendar-check" aria-hidden="true"></i> {{ summary() }}</p>
-        } @else if (submitted()) {
-          <small class="field-err">Elige un horario disponible.</small>
-        }
-        @if (bookingError()) { <small class="field-err">{{ bookingError() }}</small> }
-
-        <button class="btn primary" type="submit" [disabled]="submitting()">
-          {{ submitting() ? 'Enviando solicitud…' : 'Solicitar cita →' }}
-        </button>
-        <small>Recepción valida tu pago y te confirma por WhatsApp. El horario se reserva al instante.</small>
       </form>
     </div>
   </div>

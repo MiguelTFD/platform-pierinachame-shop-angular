@@ -20,18 +20,26 @@ import {
   NAME_PATTERN, PHONE_PATTERN, mobilePhoneValidator, notBlankValidator, readEventValue,
 } from '../../../../core/validators';
 import { MAPS_URL, STUDIO_ADDRESS, STUDIO_HOURS } from '../../../../data/site.data';
+import { CatalogCardComponent } from '../../../../shared/catalog-card/catalog-card.component';
 import { RevealDirective } from '../../../../shared/reveal.directive';
 
 const VISIBLE_DAYS_COUNT = 12;
+const ROW_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
-/**
- * Cinema-style live booking form connected to REST + STOMP WebSockets:
- * 1) Client registration / login  2) Service & day  3) Live time slot grid.
- */
+type BookingStep = 1 | 2 | 3 | 4 | 5;
+
+interface SeatRow {
+  letter: string;
+  specialistId: string;
+  name: string;
+  seats: (TimeSlot | null)[];
+}
+
+/* reserva como compra de cine: servicio → día → butaca (horario) → datos → confirmar uwu */
 @Component({
   standalone: true,
   selector: 'app-booking',
-  imports: [ReactiveFormsModule, RevealDirective],
+  imports: [ReactiveFormsModule, RevealDirective, CatalogCardComponent],
   templateUrl: './booking.component.html',
   styleUrl: './booking.component.css'
 })
@@ -49,6 +57,16 @@ export class BookingComponent {
   protected readonly address = STUDIO_ADDRESS;
   protected readonly hours = STUDIO_HOURS;
   protected readonly days = nextOpenDays(VISIBLE_DAYS_COUNT);
+
+  protected readonly steps: { id: BookingStep; label: string }[] = [
+    { id: 1, label: 'Servicio' },
+    { id: 2, label: 'Fecha' },
+    { id: 3, label: 'Horario' },
+    { id: 4, label: 'Tus datos' },
+    { id: 5, label: 'Confirmar' },
+  ];
+  protected readonly step = signal<BookingStep>(1);
+  protected readonly categoryFilter = signal('Todas');
 
   protected readonly authTab = signal<'register' | 'login'>('register');
   protected readonly selectedServiceId = signal<number | null>(null);
@@ -103,6 +121,49 @@ export class BookingComponent {
     return [...grouped.entries()].map(([category, services]) => ({ category, services }));
   });
 
+  protected readonly categories = computed(() =>
+    ['Todas', ...this.serviceGroups().map((group) => group.category)]);
+
+  protected readonly visibleServices = computed(() => {
+    const filter = this.categoryFilter();
+    return this.servicesService.activeItems().filter((service) =>
+      filter === 'Todas' || serviceCategoryLabel(service) === filter);
+  });
+
+  protected readonly seatTimes = computed(() =>
+    [...new Set(this.slots().map((slot) => normalizeTimeHHMM(slot.startTime)))].sort());
+
+  protected readonly seatRows = computed<SeatRow[]>(() => {
+    const times = this.seatTimes();
+    const bySpecialist = new Map<string, TimeSlot[]>();
+    for (const slot of this.slots()) {
+      const list = bySpecialist.get(slot.specialistId) ?? [];
+      list.push(slot);
+      bySpecialist.set(slot.specialistId, list);
+    }
+    return [...bySpecialist.entries()].map(([specialistId, list], index) => ({
+      letter: ROW_LETTERS[index % ROW_LETTERS.length],
+      specialistId,
+      name: list[0]?.specialistName ?? 'Especialista',
+      seats: times.map((time) => list.find((slot) => normalizeTimeHHMM(slot.startTime) === time) ?? null),
+    }));
+  });
+
+  protected readonly availableCount = computed(() =>
+    this.slots().filter((slot) => slot.status === 'AVAILABLE').length);
+
+  protected readonly specialistCount = computed(() =>
+    new Set(this.slots().filter((slot) => slot.status === 'AVAILABLE').map((slot) => slot.specialistId)).size);
+
+  protected readonly canContinue = computed(() => {
+    switch (this.step()) {
+      case 1: return this.selectedService() !== null;
+      case 2: return true;
+      case 3: return this.selectedSlot()?.status === 'AVAILABLE';
+      default: return true;
+    }
+  });
+
   protected readonly selectedService = computed(() => {
     const id = this.selectedServiceId();
     return this.servicesService.activeItems().find((service) => service.id === id) ?? null;
@@ -113,25 +174,10 @@ export class BookingComponent {
     return this.slots().find((slot) => slot.id === id) ?? null;
   });
 
-  protected readonly timePeriods = computed(() => {
-    const list = this.slots();
-    return [
-      { label: 'Mañana', slots: list.filter((slot) => normalizeTimeHHMM(slot.startTime) < '12:00') },
-      { label: 'Tarde', slots: list.filter((slot) => normalizeTimeHHMM(slot.startTime) >= '12:00' && normalizeTimeHHMM(slot.startTime) < '18:00') },
-      { label: 'Noche', slots: list.filter((slot) => normalizeTimeHHMM(slot.startTime) >= '18:00') },
-    ];
-  });
-
-  protected readonly hasAvailableSlots = computed(() =>
-    this.slots().some((slot) => slot.status === 'AVAILABLE'));
-
-  protected readonly summary = computed(() => {
-    const slot = this.selectedSlot();
-    const service = this.selectedService();
-    if (!slot || !service) return '';
-    return `${service.name} (${formatCurrency(service.price)}) · ${longDate(slot.slotDate)} · ${formatTimeAMPM(normalizeTimeHHMM(slot.startTime))} · ${slot.specialistName}`;
-  });
-
+  protected readonly firstName = (name: string) => name.trim().split(/\s+/)[0] ?? name;
+  protected readonly timeRange = (slot: TimeSlot) =>
+    `${formatTimeAMPM(normalizeTimeHHMM(slot.startTime))} – ${formatTimeAMPM(normalizeTimeHHMM(slot.endTime))}`;
+  protected readonly longDate = longDate;
   protected readonly dayName = dayName;
   protected readonly monthName = monthName;
   protected readonly shortDate = shortDate;
@@ -157,10 +203,7 @@ export class BookingComponent {
 
   private async initialize(): Promise<void> {
     try {
-      const services = await this.servicesService.loadAll();
-      if (services.length && this.selectedServiceId() === null) {
-        this.selectedServiceId.set(services[0].id);
-      }
+      await this.servicesService.loadAll();
     } catch {
       this.bookingError.set('No se pudieron cargar los servicios. Verifica que la API esté activa.');
     }
@@ -173,15 +216,77 @@ export class BookingComponent {
     await this.loadSlotsAndSubscribe();
   }
 
-  protected dayNumber(iso: string): number {
-    return fromISO(iso).getDate();
+  protected reachable(target: BookingStep): boolean {
+    if (target <= this.step()) return true;
+    if (target >= 2 && !this.selectedService()) return false;
+    if (target >= 4 && this.selectedSlot()?.status !== 'AVAILABLE') return false;
+    if (target >= 5 && !this.dataReady()) return false;
+    return true;
   }
 
-  protected async selectService(event: Event): Promise<void> {
-    const id = Number(readEventValue(event));
-    this.selectedServiceId.set(Number.isFinite(id) && id > 0 ? id : null);
+  protected goTo(target: BookingStep): void {
+    if (!this.reachable(target)) return;
+    this.step.set(target);
+    this.bookingError.set('');
+    this.scrollToTop();
+  }
+
+  protected next(): void {
+    const current = this.step();
+    if (current === 1 && !this.selectedService()) {
+      this.bookingError.set('Elige un servicio para continuar.');
+      return;
+    }
+    if (current === 3 && this.selectedSlot()?.status !== 'AVAILABLE') {
+      this.bookingError.set('Elige un horario disponible para continuar.');
+      return;
+    }
+    if (current === 4 && !this.dataReady()) {
+      (this.authTab() === 'register' ? this.registerForm : this.loginForm).markAllAsTouched();
+      return;
+    }
+    if (current === 5) {
+      void this.submit();
+      return;
+    }
+    this.goTo((current + 1) as BookingStep);
+  }
+
+  protected back(): void {
+    const current = this.step();
+    if (current > 1) this.goTo((current - 1) as BookingStep);
+  }
+
+  protected onFormSubmit(event: Event): void {
+    event.preventDefault();
+    this.next();
+  }
+
+  protected async chooseService(id: number): Promise<void> {
+    if (this.selectedServiceId() === id) return;
+    this.selectedServiceId.set(id);
     this.selectedSlotId.set(null);
+    this.bookingError.set('');
     await this.loadSlotsAndSubscribe();
+  }
+
+  protected retryServices(): void {
+    this.bookingError.set('');
+    void this.initialize();
+  }
+
+  private dataReady(): boolean {
+    if (this.auth.isClient()) return true;
+    return this.authTab() === 'register' ? this.registerForm.valid : this.loginForm.valid;
+  }
+
+  private scrollToTop(): void {
+    if (typeof document === 'undefined') return;
+    document.getElementById('reservar-pasos')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  protected dayNumber(iso: string): number {
+    return fromISO(iso).getDate();
   }
 
   protected async selectDay(iso: string): Promise<void> {
@@ -291,12 +396,14 @@ export class BookingComponent {
     } else if (this.authTab() === 'register') {
       if (this.registerForm.invalid) {
         this.registerForm.markAllAsTouched();
+        this.step.set(4);
         return;
       }
       notes = this.registerForm.controls.notes.value.trim();
     } else {
       if (this.loginForm.invalid) {
         this.loginForm.markAllAsTouched();
+        this.step.set(4);
         return;
       }
       notes = this.loginForm.controls.notes.value.trim();
@@ -332,6 +439,7 @@ export class BookingComponent {
       this.bookingError.set(getApiErrorMessage(error, 'No se pudo enviar la solicitud de cita.'));
       if (this.selectedSlot()?.status !== 'AVAILABLE') {
         this.selectedSlotId.set(null);
+        this.step.set(3);
       }
     } finally {
       this.submitting.set(false);
@@ -363,6 +471,7 @@ export class BookingComponent {
       if (chosen === event.slotId && event.status !== 'AVAILABLE') {
         this.selectedSlotId.set(null);
         this.bookingError.set('Ese horario acaba de ocuparse en vivo. Elige otro, por favor.');
+        if (this.step() > 3) this.step.set(3);
       }
     });
   }
